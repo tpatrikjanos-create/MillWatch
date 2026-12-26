@@ -1,27 +1,30 @@
 # MillWatch
 
-Saját, magyar nyelvű társalkalmazás a WOWME Prisma okosórához.
+Saját, magyar nyelvű Android app a WOWME Prisma okosórához, a gyári VeryFit helyett.
 
-## Jelenlegi állapot
+- **Ma:** 24 órás napgyűrű (lépések, alvás, pulzus), mai értékek
+- **Egészség:** alvás, pulzus, lépések, stressz, véroxigén, edzések
+- **Értesítések:** appok szerint kapcsolható, próbaértesítéssel
+- **Óra:** ébresztők, fényerő, számlap, nyelv, időjárás, emlékeztetők, telefonkereső, zenevezérlés
 
-`index.html`: óratesztelő. Androidos Chrome-ban, Bluetoothon csatlakozik az órához, és megmutatja:
+A mérések a telefonon maradnak, nincs fiók. Internetet csak az időjáráshoz használ (Open-Meteo).
 
-- van-e magyar nyelv az óramenüben, és jelzi-e az óra a nyelvletöltést
-- a töltöttséget, a rendszerverziót és a támogatott funkciókat
+## Letöltés
 
-Egy gombbal kipróbálja a magyar menüt, és vissza is állítja a nyelvet. Firmware-hez nem nyúl.
-Az adatok a telefonon maradnak, az oldal nem küld semmit sehová.
-
-## Android app
-
-Ugyanez a felület appként is fut: beolvassa az órán lévő QR-kódot, és Bluetoothon csatlakozik.
-Minden feltöltés után a GitHub lefordítja, a letölthető fájl a [Releases](../../releases/tag/teszt) oldalon van.
+A legfrissebb APK a [Releases](../../releases/tag/teszt) oldalon van, minden feltöltés után a GitHub fordítja le.
 Az `app/teszt.keystore` nyilvános tesztkulcs, végleges kiadáshoz nem szabad használni.
 
-## Protokoll
+## Felépítés
 
-Az óra a VeryFit (IDO) protokollt használja, Bluetooth-szolgáltatás: `0x0AF0`.
-A parancsok leírásának forrása:
+- `app.html`: a teljes felület, böngészőben mintaadatokkal is megnyitható
+- `Proto.java`: az óra protokollja, Android nélkül is tesztelhető
+- `WatchService.java`: háttérkapcsolat, szinkron, beállítások
+- `NotifyService.java`, `Phone.java`: értesítések, csörgés, zene
+- `Store.java`: adatbázis
+- `index.html`: a korábbi óratesztelő weboldal
 
-- [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge), VeryFit-támogatás
-- [toobur-veryfit-research](https://github.com/d3nd3/toobur-veryfit-research)
+## Források és licenc
+
+A VeryFit (IDO) protokoll kezelése a [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) VeryFit-támogatásán alapul,
+a kutatásban segített a [toobur-veryfit-research](https://github.com/d3nd3/toobur-veryfit-research).
+Emiatt a MillWatch licence AGPL-3.0, lásd: [LICENSE](LICENSE). Betűtípus: Bricolage Grotesque (OFL, `fonts/OFL.txt`).

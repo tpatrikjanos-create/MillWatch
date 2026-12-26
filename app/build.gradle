@@ -8,7 +8,7 @@ android {
         minSdk 26
         targetSdk 34
         versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1") as int)
-        versionName "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        versionName "0.2." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
     }
     // Nyilvános tesztkulcs, csak azért, hogy a tesztverziók egymásra telepíthetők legyenek
     signingConfigs { teszt { storeFile file("teszt.keystore"); storePassword "millwatch"; keyAlias "teszt"; keyPassword "millwatch" } }
@@ -17,9 +17,9 @@ android {
     lint { checkReleaseBuilds false }
 }
 
-// Ugyanaz a felület fut a weben és az appban
+// A felület a gyökérben lévő app.html, böngészőben megnyitva mintaadatokkal fut
 tasks.register("webAssets", Copy) {
-    from(rootDir) { include "index.html", "fonts/*.woff2" }
+    from(rootDir) { include "app.html", "fonts/*.woff2" }
     into "src/main/assets"
 }
 preBuild.dependsOn webAssets

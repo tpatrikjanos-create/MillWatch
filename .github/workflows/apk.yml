@@ -2,7 +2,7 @@ name: APK
 on:
   push:
     branches: [main]
-    paths: ["app/**", "index.html", "fonts/**", "*.gradle", ".github/workflows/apk.yml"]
+    paths: ["app/**", "app.html", "fonts/**", "*.gradle", ".github/workflows/apk.yml"]
   workflow_dispatch:
 permissions:
   contents: write

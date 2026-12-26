@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MillWatch</title>
+<style>
+@font-face{font-family:"Bricolage Grotesque";src:url(fonts/latin.woff2) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Bricolage Grotesque";src:url(fonts/latin-ext.woff2) format("woff2");font-weight:200 800;font-display:swap;
+  unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0}
+/* Az ég színe a napszakkal változik */
+:root{--ink:#18204A;--soft:#4C5684;--line:rgba(24,32,74,.16);--sheet:#F6F9FF;--press:rgba(24,32,74,.07);--track:rgba(24,32,74,.13);
+  --accent:#2C4BFF;--on:#fff;--steps:#2C4BFF;--hr:#C2255C;--sleep:#7048E8;--stress:#B25E00;--spo2:#0B7F6E;--ok:#0B7F5C;--bad:#B3233F;
+  --deep:#4B2BC4;--rem:#7C5CF0;--light:#AE9BF7;--awake:#E08A1E}
+body[data-sky=hajnal]{--top:#F6D3DF;--bottom:#D3E0FF}
+body[data-sky=nappal]{--top:#C6DAFF;--bottom:#EDF3FF}
+body[data-sky=alkony]{--top:#FFCDB8;--bottom:#D8CCF8}
+body[data-sky=ej]{--top:#141B4A;--bottom:#2B3280;--ink:#F1F4FF;--soft:#B4BEEA;--line:rgba(220,228,255,.2);--sheet:#1D2560;--press:rgba(255,255,255,.09);
+  --track:rgba(220,228,255,.2);--accent:#6E8BFF;--on:#0E1440;--steps:#8098FF;--hr:#F0719F;--sleep:#AB8DFA;--stress:#E0A03C;--spo2:#3CC4AA;--ok:#5FD9B0;--bad:#FF9CAF;
+  --deep:#8A6BF2;--rem:#B49DFB;--light:#DCD2FF;--awake:#F2B04E}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html{background:var(--top)}
+body{margin:0;min-height:100vh;color:var(--ink);background:linear-gradient(var(--top),var(--bottom)) fixed;
+  font:400 17px/1.45 "Bricolage Grotesque",system-ui,sans-serif;-webkit-text-size-adjust:100%;user-select:none;-webkit-user-select:none}
+main{max-width:520px;margin:0 auto;padding:14px 20px 118px}
+h1{font-size:30px;line-height:1.15;font-weight:800;letter-spacing:-.025em;margin:6px 0 4px;text-wrap:balance}
+h2{font-size:21px;line-height:1.2;font-weight:700;letter-spacing:-.01em;margin:34px 0 4px}
+p{margin:0 0 12px}.soft{color:var(--soft)}
+button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0;text-align:left}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:12px}
+svg.i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* fejléc és alsó sáv */
+.top{display:flex;align-items:center;justify-content:space-between;min-height:48px;gap:12px}
+.link{display:flex;align-items:center;gap:9px;font-weight:600;min-height:48px}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--soft)}.dot.ok{background:var(--ok)}.dot.wait{background:var(--awake);animation:blink 1.4s infinite}
+@keyframes blink{50%{opacity:.25}}
+.round{width:48px;height:48px;border-radius:50%;display:grid;place-items:center}.round:active{background:var(--press)}
+.spin svg{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--sheet);border-top:1px solid var(--line);padding:6px 8px calc(8px + env(safe-area-inset-bottom))}
+nav div{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+nav button{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:58px;justify-content:center;font-size:13.5px;font-weight:500;color:var(--soft);border-radius:16px}
+nav button[aria-current=page]{color:var(--accent);font-weight:700}
+
+/* napgyűrű */
+.dial{position:relative;margin:0 -8px}.dial canvas{display:block;width:100%}
+.mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none}
+.mid b{font-size:62px;line-height:1;font-weight:800;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.mid span{font-size:17px;color:var(--soft);margin-top:7px;max-width:190px;line-height:1.3}
+.say{font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-.01em;text-align:center;margin:10px 0 0;text-wrap:balance}
+.pair3{display:flex;justify-content:center;gap:30px;margin:12px 0 6px;color:var(--soft)}.pair3 b{color:var(--ink);font-weight:700}
+
+/* sorok */
+.rows{margin:18px 0 0;border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:14px;width:100%;min-height:66px;padding:10px 0;border-bottom:1px solid var(--line)}
+button.row:active{background:var(--press)}
+.row>.t{flex:1;min-width:0;line-height:1.3}.row .t b{display:block;font-weight:600}.row .t span{color:var(--soft);font-size:15px}
+.row .v{font-weight:700;font-size:22px;letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums}.row .v small{font-size:15px;font-weight:500;color:var(--soft);letter-spacing:0}
+.row canvas{width:84px;height:34px;flex:none}
+.todo{background:var(--sheet);border-radius:22px;padding:4px 18px;margin:8px 0 14px}.todo .row:last-child{border-bottom:0}
+.go{color:var(--accent);font-weight:700;white-space:nowrap}
+
+/* kapcsolók */
+.sw{width:58px;height:34px;border-radius:17px;background:var(--track);position:relative;flex:none;transition:background .18s}
+.sw::after{content:"";position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .18s;box-shadow:0 1px 3px rgba(10,16,60,.35)}
+[aria-checked=true] .sw{background:var(--accent)}[aria-checked=true] .sw::after{transform:translateX(24px)}
+.step{display:flex;align-items:center;gap:4px}.step button{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-size:28px;font-weight:500;color:var(--accent)}.step button:active{background:var(--press)}
+.step output{min-width:74px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);height:44px;margin:0}
+input[type=text],input[type=time]{width:100%;min-height:54px;border:2px solid var(--line);border-radius:16px;background:transparent;padding:8px 16px;user-select:text;-webkit-user-select:text}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chips button{min-height:46px;padding:0 17px;border-radius:23px;border:2px solid var(--line);font-weight:600}
+.chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.main{display:block;width:100%;min-height:58px;border-radius:18px;background:var(--accent);color:var(--on);font-weight:700;font-size:18px;text-align:center;padding:10px 18px}
+.main:active{opacity:.85}.main:disabled{opacity:.5}
+.second{display:block;width:100%;min-height:54px;border-radius:18px;border:2px solid var(--line);font-weight:600;text-align:center;margin-top:10px;padding:10px 18px}.second:active{background:var(--press)}
+.danger{color:var(--bad)}
+
+/* grafikonok */
+.chart{position:relative;margin:10px 0 2px}.chart canvas{display:block;width:100%;touch-action:pan-y}
+.tip{position:absolute;top:-4px;transform:translateX(-50%);background:var(--ink);color:var(--sheet);border-radius:10px;padding:4px 10px;font-size:14px;font-weight:600;white-space:nowrap;pointer-events:none}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px;color:var(--soft)}.legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:7px;vertical-align:-1px}
+.days{display:flex;align-items:center;justify-content:space-between}.days b{font-size:19px}
+.empty{color:var(--soft);padding:12px 0 4px}
+
+/* lap alulról */
+.back{position:fixed;inset:0;background:rgba(10,14,50,.5);z-index:5}
+.panel{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--sheet);border-radius:28px 28px 0 0;padding:22px 20px calc(24px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;max-height:88vh;overflow:auto;animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.panel h2{margin:0 0 14px}
+
+/* párosítás */
+.watch{position:relative;width:206px;margin:60px auto 66px}.watch::before,.watch::after{content:"";position:absolute;left:38px;right:38px;height:52px;background:var(--ink)}
+.watch::before{top:-44px;border-radius:12px 12px 0 0}.watch::after{bottom:-44px;border-radius:0 0 12px 12px}
+.case{position:relative;z-index:1;padding:9px;border-radius:54px;background:var(--ink)}
+.screen{position:relative;aspect-ratio:410/494;border-radius:46px;overflow:hidden;isolation:isolate}
+.light{position:absolute;inset:-45%;z-index:-1;background:conic-gradient(from 210deg,#FF5D73,#FFAE3D,#F5E663,#2FD19B,#33A6FF,#7A5CFF,#E65CD6,#FF5D73)}
+.busy .light{animation:spin 3s linear infinite}
+.glass{position:absolute;inset:9px;border-radius:38px;background:#F6F9FF;color:#18204A;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px}
+.glass b{font-size:30px;line-height:1.05;font-weight:800;letter-spacing:-.03em}.glass span{font-size:15px;color:#4C5684;margin-top:8px;line-height:1.3}
+.alert{color:var(--bad);font-weight:600}
+.ring{position:fixed;inset:0;z-index:9;background:var(--accent);color:var(--on);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:30px;text-align:center}
+.ring b{font-size:44px;line-height:1.05;font-weight:800;letter-spacing:-.03em}.ring button{background:var(--on);color:var(--accent);border-radius:20px;min-height:64px;padding:0 34px;font-weight:700;font-size:20px}
+.demo{text-align:center;font-size:15px;color:var(--soft);margin:18px 0 0}
+@media (prefers-reduced-motion:reduce){.panel{animation:none}.busy .light{animation-duration:14s}.dot.wait{animation:none}}
+</style>
+</head>
+<body data-sky="nappal">
+<main id="page"></main>
+<nav id="nav" hidden><div></div></nav>
+<div id="over"></div>
+<script>
+"use strict";
+/* ---------- alap ---------- */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num=n=>Math.round(n).toLocaleString("hu-HU"), two=n=>String(n).padStart(2,"0");
+const clock=t=>{ const d=new Date(t*1000); return `${d.getHours()}:${two(d.getMinutes())}`; };
+const dur=m=>{ m=Math.round(m); const h=Math.floor(m/60); return h?`${h} óra${m%60?` ${m%60} perc`:""}`:`${m} perc`; };
+const css=n=>getComputedStyle(document.body).getPropertyValue(n).trim();
+const still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const I={ma:'<rect x="5" y="4" width="14" height="16" rx="5"/><path d="M12 8.5V12l2.5 2"/>',eg:'<path d="M3 12h4l2.5-6 4 12 2.5-6h5"/>',ert:'<path d="M6 16V10.5a6 6 0 0 1 12 0V16l1.5 2h-15z"/><path d="M10 21h4"/>',
+  ora:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',sync:'<path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/>',
+  bal:'<path d="M15 5l-7 7 7 7"/>',jobb:'<path d="M9 5l7 7-7 7"/>'};
+const ico=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+
+/* ---------- híd az apphoz, böngészőben mintaadatokkal ---------- */
+const DEMO=!window.MWNative, N=window.MWNative||demo();
+const get=(w,n=0)=>{ try{ return JSON.parse(N.get(w,n)); }catch(e){ return null; } };
+const run=(w,a="",b="",c="")=>N.run(w,String(a),String(b),String(c));
+let S=get("state")||{prefs:{},apps:{}}, tab="ma", day=0, D=null, W=null, sheetOpen=false;
+const pref=(k,d)=>S.prefs&&S.prefs[k]!==undefined?S.prefs[k]:d;
+const save=(k,v)=>{ S.prefs[k]=v; N.set(k,v); };
+const GOAL=()=>pref("goal",8000);
+
+function sky(){
+  const h=new Date().getHours(), k=h<5||h>=20?"ej":h<8?"hajnal":h<17?"nappal":"alkony";
+  if(document.body.dataset.sky!==k||!sky.done){ document.body.dataset.sky=k; sky.done=1; run("bars",css("--top"),css("--sheet"),k==="ej"?1:0); }
+}
+
+/* ---------- kapcsolat szövegei ---------- */
+const LINK={kesz:["ok","Csatlakozva"],kapcsol:["wait","Kapcsolódás"],parosit:["wait","Párosítás"],keres:["wait","Keresem az órát"],hiba:["","Nincs kapcsolat"],nincs:["","Nincs kapcsolat"]};
+const ERR={kapcsolat:"Nem sikerült kapcsolódni. Állítsd le a VeryFitet és a Gadgetbridge-et, és tartsd az órát a telefon mellett.",valasz:"Az óra nem válaszolt. Ha párosítást kér a kijelzőjén, fogadd el, és próbáld újra.",
+  elutasit:"Az óra elutasította a párosítást. Töröld az órán a régi párosítást, hogy újra QR-kódot mutasson, és olvasd be.",masik:"Ez az eszköz nem VeryFit-óra. Válaszd ki az órádat a listából."};
+function head(){
+  const [c,t]=LINK[S.link]||LINK.nincs;
+  return `<div class="top"><button class="link" data-act="ora"><i class="dot ${c}"></i>${t}${S.link==="kesz"&&S.battery>=0?`, ${S.battery}%`:""}</button>
+  <button class="round ${S.syncing?"spin":""}" data-act="sync" aria-label="Szinkronizálás">${ico("sync")}</button></div>`;
+}
+
+/* ---------- Ma ---------- */
+function tasks(){
+  const l=[];
+  if(ERR[S.error]) l.push(["retry","Az óra nem elérhető",ERR[S.error],"Újra"]);
+  if(!S.listener) l.push(["listener","Értesítések az órára","Engedélyezd a MillWatchnak, hogy lássa a telefon értesítéseit.","Bekapcsolás"]);
+  else if(!S.free) l.push(["battery","Maradjon mindig kapcsolatban","Engedd, hogy a telefon ne állítsa le a MillWatchot a háttérben.","Engedem"]);
+  else if(!S.city) l.push(["city","Időjárás az órán","Add meg a városod.","Megadom"]);
+  return l.length?`<div class="todo">${l.map(t=>`<button class="row" data-act="${t[0]}"><span class="t"><b>${t[1]}</b><span>${t[2]}</span></span><span class="go">${t[3]}</span></button>`).join("")}</div>`:"";
+}
+const total=a=>(a||[]).reduce((s,r)=>s+r[1],0);
+const nights=d=>{ const s=(d&&d.sleep)||[], by=k=>s.filter(r=>r[1]===k).reduce((a,r)=>a+r[2],0); return {all:by(2)+by(3)+by(4),light:by(2),deep:by(3),rem:by(4),awake:by(1),from:s.length?s[0][0]:0,to:s.length?s[s.length-1][0]+s[s.length-1][2]*60:0}; };
+const avg=a=>a&&a.length?Math.round(a.reduce((s,r)=>s+r[1],0)/a.length):0;
+function insight(steps){
+  const left=GOAL()-steps, h=new Date().getHours();
+  if(steps>=GOAL()) return steps>=GOAL()*1.5?"Jóval a célod fölött jársz.":"Megvan a mai célod. Szép volt!";
+  if(!steps) return S.synced?"Még nincs lépés mára.":"Az első szinkronizálás után itt látod a napodat.";
+  const min=Math.max(5,Math.round(left/100/5)*5);
+  return h>=21?`A célhoz ${num(left)} lépés hiányzott.`:`Még ${num(left)} lépés a célig, nagyjából ${dur(min)} séta.`;
+}
+function pageMa(){
+  const d=D||{}, steps=total(d.steps), n=nights(d), hr=(d.last&&d.last[0])||null;
+  const km=total(d.dist)/1000, kcal=total(d.kcal);
+  const line=(k,name,sub,v,unit)=>`<button class="row" data-go="${k}"><span class="t"><b>${name}</b><span>${sub}</span></span><canvas data-spark="${k}" aria-hidden="true"></canvas><span class="v">${v}${unit?` <small>${unit}</small>`:""}</span></button>`;
+  const last=a=>a&&a.length?a[a.length-1]:null, st=last(d.stress), ox=last(d.spo2);
+  return head()+tasks()+`<div class="dial"><canvas id="dial" role="img" aria-label="A mai nap 24 órás gyűrűn. ${num(steps)} lépés."></canvas><div class="mid"><b id="mBig">${num(steps)}</b><span id="mSmall">lépés, a cél ${num(GOAL())}</span></div></div>
+  <p class="say">${insight(steps)}</p>
+  <div class="pair3"><span><b>${km.toLocaleString("hu-HU",{maximumFractionDigits:1})}</b> km</span><span><b>${num(kcal)}</b> kcal</span>${S.temp!==undefined?`<span><b>${Math.round(S.temp)} °C</b> ${esc(S.city)}</span>`:""}</div>
+  <div class="rows">
+  ${line("hr","Pulzus",hr?`${clock(hr[0])}-kor mérve`:"Még nincs mérés",hr?hr[1]:"–",hr?"bpm":"")}
+  ${line("sleep","Alvás",n.all?`${clock(n.from)} és ${clock(n.to)} között`:"Még nincs éjszakai adat",n.all?`${Math.floor(n.all/60)}:${two(n.all%60)}`:"–",n.all?"óra":"")}
+  ${line("stress","Stressz",st?level(st[1]):"Még nincs mérés",st?st[1]:"–","")}
+  ${line("spo2","Véroxigén",ox?`${clock(ox[0])}-kor mérve`:"Még nincs mérés",ox?ox[1]:"–",ox?"%":"")}
+  </div>${DEMO?'<p class="demo">Előnézet mintaadatokkal</p>':""}`;
+}
+const level=v=>v<30?"Nyugodt":v<60?"Átlagos":v<80?"Emelkedett":"Magas";
+
+/* A napgyűrű: óra alakú, 24 órás ív. Kifelé a lépések, belül az alvás és a pulzus. */
+const PRISM=[[122,92,255],[51,140,255],[34,178,150],[222,160,20],[244,110,50],[238,70,110],[205,80,205],[122,92,255]];
+const hue=f=>{ const x=f*7, i=Math.min(6,Math.floor(x)), k=x-i; return `rgb(${PRISM[i].map((c,j)=>Math.round(c+(PRISM[i+1][j]-c)*k)).join()})`; };
+let G=null, anim=0, held=-1;
+function geometry(w){
+  const pad=44, bw=w-2*pad, bh=bw*494/410, h=bh+2*pad, r=bw*.27, cx=w/2, cy=h/2, pts=[], a=bw/2, b=bh/2, q=Math.PI/2;
+  const lineTo=(x0,y0,x1,y1,nx,ny)=>{ const n=Math.ceil(Math.hypot(x1-x0,y1-y0)/2); for(let i=0;i<n;i++) pts.push([x0+(x1-x0)*i/n,y0+(y1-y0)*i/n,nx,ny]); };
+  const arc=(x,y,f)=>{ const n=Math.ceil(r*q/2); for(let i=0;i<n;i++){ const t=f+q*i/n; pts.push([x+Math.cos(t)*r,y+Math.sin(t)*r,Math.cos(t),Math.sin(t)]); } };
+  lineTo(cx,cy-b,cx+a-r,cy-b,0,-1); arc(cx+a-r,cy-b+r,-q); lineTo(cx+a,cy-b+r,cx+a,cy+b-r,1,0); arc(cx+a-r,cy+b-r,0);
+  lineTo(cx+a-r,cy+b,cx-a+r,cy+b,0,1); arc(cx-a+r,cy+b-r,q); lineTo(cx-a,cy+b-r,cx-a,cy-b+r,-1,0); arc(cx-a+r,cy-b+r,2*q); lineTo(cx-a+r,cy-b,cx,cy-b,0,-1);
+  return {w,h,pts,at:(f,o)=>{ const p=pts[Math.floor((((f%1)+1)%1)*pts.length)]; return [p[0]+p[2]*o,p[1]+p[3]*o]; }};
+}
+function canvas(c,w,h){ const k=Math.min(3,devicePixelRatio||1); if(c.width!==Math.round(w*k)||c.height!==Math.round(h*k)){ c.width=Math.round(w*k); c.height=Math.round(h*k); } c.style.height=h+"px"; const x=c.getContext("2d"); x.setTransform(k,0,0,k,0,0); x.clearRect(0,0,w,h); x.lineCap="round"; x.lineJoin="round"; return x; }
+function band(x,g,f0,f1,o){ x.beginPath(); const n=Math.max(2,Math.ceil((f1-f0)*g.pts.length)); for(let i=0;i<=n;i++){ const p=g.at(f0+(f1-f0)*i/n,o); i?x.lineTo(...p):x.moveTo(...p); } }
+function drawDial(p=1){
+  const c=$("#dial"); if(!c) return; const w=c.clientWidth; if(!G||G.w!==w) G=geometry(w); const g=G, x=canvas(c,w,g.h), d=D||{from:Date.now()/1000};
+  const f=t=>(t-d.from)/86400, now=day?1:Math.min(1,f(Date.now()/1000)), ink=css("--ink"), soft=css("--soft"), track=css("--track");
+  x.strokeStyle=track; x.lineWidth=3; band(x,g,0,.9999,0); x.stroke();
+  x.fillStyle=soft; x.font='600 14px "Bricolage Grotesque",sans-serif'; x.textAlign="center"; x.textBaseline="middle";
+  // lépések negyedórás oszlopokban
+  const slots=new Array(96).fill(0); for(const s of d.steps||[]){ const i=Math.floor(f(s[0])*96); if(i>=0&&i<96) slots[i]+=s[1]; }
+  const top=Math.max(600,...slots);
+  x.lineWidth=Math.max(4,g.pts.length*2/96*.55);
+  slots.forEach((v,i)=>{ const q=(i+.5)/96, k=Math.max(0,Math.min(1,p*1.35-q*.35)); if(!v||!k) return;
+    const l=(5+Math.sqrt(v/top)*31)*k, A=g.at(q,5), B=g.at(q,5+l); x.strokeStyle=hue(q); x.globalAlpha=held<0||held===i?1:.35; x.beginPath(); x.moveTo(...A); x.lineTo(...B); x.stroke(); });
+  x.globalAlpha=1;
+  [[0,"0"],[.25,"6"],[.5,"12"],[.75,"18"]].forEach(([q,t])=>{ if(slots.slice(Math.max(0,q*96-2),q*96+2).some(Boolean)) return; const P=g.at(q,17); x.fillText(t,...P); });
+  // alvás
+  const col={1:css("--awake"),2:css("--light"),3:css("--deep"),4:css("--rem")}; x.lineCap="butt"; x.lineWidth=9;
+  for(const s of d.sleep||[]){ let a=f(s[0]), b=a+s[2]/1440; if(a<0&&now>.72) continue; b=a+(b-a)*p; x.strokeStyle=col[s[1]]||col[2]; band(x,g,a,b,-13); x.stroke(); }
+  // pulzus
+  const hr=d.hr||[]; x.lineCap="round"; x.lineWidth=2.2; x.strokeStyle=css("--hr"); x.beginPath(); let last=-9;
+  hr.forEach(r=>{ const q=f(r[0]); if(q>p) return; const P=g.at(q,-38+Math.max(-9,Math.min(12,(r[1]-60)/60*14))); q-last>.022?x.moveTo(...P):x.lineTo(...P); last=q; }); x.stroke();
+  // most
+  if(!day||held>=0){ const P=g.at(held>=0?(held+.5)/96:now,0); x.beginPath(); x.arc(...P,9,0,7); x.fillStyle=css("--sheet"); x.fill(); x.beginPath(); x.arc(...P,6,0,7); x.fillStyle=ink; x.fill(); }
+}
+function playDial(){ cancelAnimationFrame(anim); if(still||DEMO&&/still/.test(location.hash)) return drawDial(1); const t0=performance.now(); (function go(t){ const p=Math.min(1,(t-t0)/950); drawDial(1-Math.pow(1-p,3)); if(p<1) anim=requestAnimationFrame(go); })(t0); }
+function holdDial(e){
+  const c=$("#dial"), b=c.getBoundingClientRect(), mx=e.clientX-b.left, my=e.clientY-b.top; let best=1e9, at=0;
+  G.pts.forEach((p,i)=>{ const q=(p[0]-mx)**2+(p[1]-my)**2; if(q<best){ best=q; at=i; } }); if(held<0&&best>46*46) return false;
+  const i=Math.min(95,Math.floor(at/G.pts.length*96)); if(i!==held){ held=i; run("tick"); showHeld(); drawDial(1); } return true;
+}
+function showHeld(){
+  const d=D||{}, t0=d.from+held*900, t1=t0+900, s=(d.steps||[]).filter(r=>r[0]>=t0&&r[0]<t1).reduce((a,r)=>a+r[1],0), h=(d.hr||[]).filter(r=>r[0]>=t0&&r[0]<t1), z=(d.sleep||[]).find(r=>r[0]<t1&&r[0]+r[2]*60>t0);
+  $("#mBig").textContent=clock(t0); const l=[]; if(s) l.push(`${num(s)} lépés`); if(h.length) l.push(`${avg(h)} bpm pulzus`); if(z) l.push(STAGE[z[1]].toLowerCase());
+  $("#mSmall").textContent=l.length?l.join(", "):t0>Date.now()/1000?"ez még előtted van":"nincs adat";
+}
+const STAGE={1:"Ébrenlét",2:"Felszínes alvás",3:"Mély alvás",4:"REM-alvás"};
+function spark(c,k){
+  const d=D||{}, w=84,h=34, x=canvas(c,w,h); c.style.height="34px"; const col=css("--"+k); x.strokeStyle=x.fillStyle=col;
+  if(k==="sleep"){ const s=d.sleep||[]; if(!s.length) return; const a=s[0][0], z=nights(d).to, y={1:4,4:13,2:22,3:31}; s.forEach(r=>{ x.fillRect((r[0]-a)/(z-a)*w,y[r[1]]-3,Math.max(1.5,r[2]*60/(z-a)*w-1),4); }); return; }
+  const a=d[k]||[]; if(a.length<2) return; const v=a.map(r=>r[1]), lo=Math.min(...v), hi=Math.max(...v,lo+6), X=t=>3+(t-a[0][0])/(a[a.length-1][0]-a[0][0]||1)*(w-8), Y=q=>h-4-(q-lo)/(hi-lo)*(h-8);
+  x.lineWidth=2; x.beginPath(); a.forEach((r,i)=>i?x.lineTo(X(r[0]),Y(r[1])):x.moveTo(X(r[0]),Y(r[1]))); x.stroke(); const e=a[a.length-1]; x.beginPath(); x.arc(X(e[0]),Y(e[1]),3.5,0,7); x.fill();
+}
+
+/* ---------- Egészség ---------- */
+const dayName=n=>{ if(!n) return "Ma"; if(n===1) return "Tegnap"; const d=new Date(); d.setDate(d.getDate()-n); return d.toLocaleDateString("hu-HU",{month:"long",day:"numeric",weekday:"long"}); };
+const SPORT={0x10:"Séta a szabadban"};
+function pageEg(){
+  const d=D||{}, n=nights(d), hr=d.hr||[], lo=hr.length?Math.min(...hr.map(r=>r[2])):0, hi=hr.length?Math.max(...hr.map(r=>r[3])):0, st=d.stress||[], ox=d.spo2||[];
+  const week=(W||[]).slice(-7), wa=week.filter(r=>r[1]); const chart=(k,l)=>`<div class="chart"><canvas data-chart="${k}" role="img" aria-label="${esc(l)}"></canvas></div>`;
+  const none=t=>`<p class="empty">${t}</p>`;
+  return head()+`<div class="days"><button class="round" data-act="prev" aria-label="Előző nap">${ico("bal")}</button><b>${dayName(day)}</b><button class="round" data-act="next" aria-label="Következő nap" ${day?"":"disabled style='opacity:.25'"}>${ico("jobb")}</button></div>
+  <h2 id="g-sleep">Alvás</h2>${n.all?`<p class="soft">${dur(n.all)}, ebből ${dur(n.deep)} mély. ${n.all>=420?"Kipihentnek kellene lenned.":n.all>=360?"Egy kicsivel több jól esne.":"Ez kevés volt, ma feküdj le korábban."}</p>${chart("sleep",`Alvás ${dur(n.all)}`)}
+    <div class="legend"><span><i style="background:var(--awake)"></i>Ébren ${dur(n.awake)}</span><span><i style="background:var(--rem)"></i>REM ${dur(n.rem)}</span><span><i style="background:var(--light)"></i>Felszínes ${dur(n.light)}</span><span><i style="background:var(--deep)"></i>Mély ${dur(n.deep)}</span></div>`:none("Erről az éjszakáról nincs adat. Viseld az órát alvás közben is.")}
+  <h2 id="g-hr">Pulzus</h2>${hr.length?`<p class="soft">Átlagosan ${avg(hr)}, legalább ${lo}, legfeljebb ${hi} ütés percenként.</p>${chart("hr",`Pulzus ${lo} és ${hi} között`)}`:none("Nincs pulzusadat erre a napra.")}
+  <h2 id="g-steps">Lépések az elmúlt 7 napban</h2>${wa.length?`<p class="soft">Naponta átlagosan ${num(wa.reduce((a,r)=>a+r[1],0)/wa.length)}. ${wa.filter(r=>r[1]>=GOAL()).length?`${wa.filter(r=>r[1]>=GOAL()).length} napon elérted a célod.`:"A célod még várat magára."}</p>${chart("week","Lépések naponta")}`:none("Az első napok után itt látod a hetedet.")}
+  <h2 id="g-stress">Stressz</h2>${st.length?`<p class="soft">A nap átlaga ${avg(st)}, ez ${level(avg(st)).toLowerCase()} szint.</p>${chart("stress","Stressz napközben")}`:none("Nincs stresszmérés erre a napra.")}
+  <h2 id="g-spo2">Véroxigén</h2>${ox.length?`<p class="soft">Átlagosan ${avg(ox)}%. A legalacsonyabb érték ${Math.min(...ox.map(r=>r[1]))}% volt.</p>${chart("spo2","Véroxigén napközben")}`:none("Nincs véroxigénmérés erre a napra.")}
+  <h2>Edzések</h2>${(d.work||[]).length?`<div class="rows">${d.work.map(w=>`<div class="row"><span class="t"><b>${SPORT[w[2]]||"Edzés"}</b><span>${clock(w[0])}, ${dur(w[1]/60)}${w[6]?`, átlagpulzus ${w[6]}`:""}</span></span><span class="v">${w[5]?`${(w[5]/1000).toLocaleString("hu-HU",{maximumFractionDigits:2})} <small>km</small>`:`${num(w[4])} <small>kcal</small>`}</span></div>`).join("")}</div>`:none("Ezen a napon nem indítottál edzést az órán.")}
+  <p class="soft" style="margin-top:30px;font-size:15px">Az óra mérései tájékoztató jellegűek, nem helyettesítik az orvosi vizsgálatot.</p>`;
+}
+function drawChart(c,mark=null){
+  const k=c.dataset.chart, d=D||{}, w=c.clientWidth, h=k==="sleep"?132:150, x=canvas(c,w,h), soft=css("--soft"), line=css("--line"), L=k==="sleep"?0:34, B=h-22, T=12;
+  x.font='500 13px "Bricolage Grotesque",sans-serif'; x.fillStyle=soft; x.textBaseline="middle"; let tip=null;
+  const label=(t,px,al="center")=>{ x.fillStyle=soft; x.textAlign=al; x.fillText(t,px,h-8); };
+  if(k==="week"){
+    const r=(W||[]).slice(-7), max=Math.max(GOAL()*1.1,...r.map(q=>q[1])), bw=(w-L)/r.length, Y=v=>B-v/max*(B-T);
+    x.strokeStyle=soft; x.setLineDash([3,5]); x.lineWidth=1.5; x.beginPath(); x.moveTo(L,Y(GOAL())); x.lineTo(w,Y(GOAL())); x.stroke(); x.setLineDash([]); x.textAlign="left"; x.fillText("cél",0,Y(GOAL()));
+    r.forEach((q,i)=>{ const cx=L+bw*(i+.5), bb=Math.min(26,bw*.6), y=Y(q[1]); x.fillStyle=css("--steps"); x.globalAlpha=mark===null?(i===r.length-1?1:.62):(mark===i?1:.4); x.beginPath(); if(q[1]) x.roundRect(cx-bb/2,y,bb,B-y,[5,5,0,0]); x.fill(); x.globalAlpha=1; label(new Date(q[0]*1000).toLocaleDateString("hu-HU",{weekday:"short"}),cx); if(mark===i) tip=[cx,`${num(q[1])} lépés`]; });
+    c._pick=px=>Math.max(0,Math.min(r.length-1,Math.floor((px-L)/bw))); return tip;
+  }
+  if(k==="sleep"){
+    const s=d.sleep||[], n=nights(d), X=t=>(t-n.from)/(n.to-n.from)*w, y={1:16,4:42,2:68,3:94}, col={1:"--awake",2:"--light",3:"--deep",4:"--rem"};
+    x.strokeStyle=line; x.lineWidth=1; Object.values(y).forEach(v=>{ x.beginPath(); x.moveTo(0,v); x.lineTo(w,v); x.stroke(); });
+    s.forEach((r,i)=>{ x.fillStyle=css(col[r[1]]); x.globalAlpha=mark===null||mark===i?1:.4; x.beginPath(); x.roundRect(X(r[0]),y[r[1]]-9,Math.max(3,X(r[0]+r[2]*60)-X(r[0])-2),18,5); x.fill(); if(mark===i) tip=[X(r[0]+r[2]*30),`${STAGE[r[1]]}, ${dur(r[2])}`]; }); x.globalAlpha=1;
+    label(clock(n.from),0,"left"); label(clock(n.to),w,"right"); c._pick=px=>{ const t=n.from+px/w*(n.to-n.from), i=s.findIndex(r=>t<r[0]+r[2]*60); return i<0?s.length-1:i; }; return tip;
+  }
+  const a=d[k]||[], v=a.map(r=>k==="hr"?r[3]:r[1]), m=a.map(r=>k==="hr"?r[2]:r[1]);
+  const lo=k==="spo2"?Math.min(90,...m):k==="stress"?0:Math.floor(Math.min(50,...m)/10)*10, hi=k==="spo2"||k==="stress"?100:Math.ceil(Math.max(120,...v)/10)*10, X=t=>L+(t-d.from)/86400*(w-L), Y=q=>B-(q-lo)/(hi-lo)*(B-T);
+  x.lineWidth=1; [lo,(lo+hi)/2,hi].forEach(q=>{ x.strokeStyle=line; x.beginPath(); x.moveTo(L,Y(q)); x.lineTo(w,Y(q)); x.stroke(); x.fillStyle=soft; x.textAlign="left"; x.fillText(Math.round(q),0,Y(q)); });
+  [0,6,12,18].forEach(q=>label(q+":00",X(d.from+q*3600),q?"center":"left")); label("24:00",w,"right");
+  x.fillStyle=x.strokeStyle=css("--"+k); x.lineWidth=2; const gap=k==="hr"?1500:5400; x.beginPath(); a.forEach((r,i)=>i&&r[0]-a[i-1][0]<gap?x.lineTo(X(r[0]),Y(r[1])):x.moveTo(X(r[0]),Y(r[1]))); x.stroke();
+  if(k==="hr"){ x.globalAlpha=.2; a.forEach(r=>x.fillRect(X(r[0]),Y(r[3]),Math.max(1.2,(w-L)/288),Math.max(1,Y(r[2])-Y(r[3])))); x.globalAlpha=1; }
+  else a.forEach((r,i)=>{ if(a.length<14||(i&&r[0]-a[i-1][0]>=gap)){ x.beginPath(); x.arc(X(r[0]),Y(r[1]),3,0,7); x.fill(); } });
+  if(mark!==null&&a[mark]){ const r=a[mark]; x.strokeStyle=soft; x.lineWidth=1; x.beginPath(); x.moveTo(X(r[0]),T); x.lineTo(X(r[0]),B); x.stroke(); x.beginPath(); x.arc(X(r[0]),Y(r[1]),6,0,7); x.fillStyle=css("--sheet"); x.fill(); x.beginPath(); x.arc(X(r[0]),Y(r[1]),4,0,7); x.fillStyle=css("--"+k); x.fill(); tip=[X(r[0]),`${clock(r[0])}, ${r[1]}${k==="spo2"?"%":k==="hr"?" bpm":""}`]; }
+  c._pick=px=>{ const t=d.from+(px-L)/(w-L)*86400; let b=0; a.forEach((r,i)=>{ if(Math.abs(r[0]-t)<Math.abs(a[b][0]-t)) b=i; }); return b; }; return tip;
+}
+function touchChart(c,e){ const i=c._pick(e.clientX-c.getBoundingClientRect().left); if(i===c._i) return; c._i=i; const t=drawChart(c,i); let o=$(".tip",c.parentNode); if(!o){ o=document.createElement("div"); o.className="tip"; c.parentNode.append(o); } o.textContent=t[1]; const w=c.clientWidth, half=o.offsetWidth/2; o.style.left=Math.max(half,Math.min(w-half,t[0]))+"px"; run("tick"); }
+
+/* ---------- Értesítések ---------- */
+const sw=(k,on,t,s,extra="")=>`<button class="row" role="switch" aria-checked="${!!on}" data-sw="${k}" ${extra}><span class="t"><b>${t}</b>${s?`<span>${s}</span>`:""}</span><i class="sw"></i></button>`;
+function pageErt(){
+  const apps=Object.entries(S.apps||{}).sort((a,b)=>a[1].name.localeCompare(b[1].name,"hu"));
+  return head()+`<h1>Értesítések</h1>${S.listener?"":`<div class="todo"><button class="row" data-act="listener"><span class="t"><b>Engedély kell hozzá</b><span>A listában kapcsold be a MillWatchot.</span></span><span class="go">Bekapcsolás</span></button>
+    <button class="row" data-act="appInfo"><span class="t"><b>Szürke, nem kapcsolható?</b><span>Nyisd meg az app adatait, jobb felül a három pontnál válaszd a „Korlátozott beállítások engedélyezése” sort, majd próbáld újra.</span></span><span class="go">App adatai</span></button></div>`}
+  <div class="rows">${sw("notify",pref("notify",1),"Értesítések az órán","Hívások, üzenetek és minden, amit lent bekapcsolva hagysz.")}
+  ${sw("onlyDark",pref("onlyDark",0),"Csak ha nem nézem a telefont","Bekapcsolt telefonkijelzőnél nem rezeg az óra.")}
+  ${sw("fixHu",pref("fixHu",0),"Ő és ű helyett ö és ü","Kapcsold be, ha az órán üres négyzet látszik helyettük.")}</div>
+  <button class="second" style="margin-top:18px" data-act="test">Próbaértesítés küldése</button>
+  <h2>Appok</h2>${apps.length?`<div class="rows">${apps.map(([p,a])=>sw("app",a.on,esc(a.name),"",`data-app="${esc(p)}"`)).join("")}</div>`:'<p class="empty">Itt jelennek meg az appok, amint értesítést küldenek. Bármelyiket kikapcsolhatod.</p>'}`;
+}
+
+/* ---------- Óra ---------- */
+const DAYS=["h","k","sze","cs","p","szo","v"], repeat=d=>!d?"Egyszer":d===127?"Minden nap":d===31?"Hétköznap":d===96?"Hétvégén":DAYS.filter((_,i)=>d>>i&1).join(", ");
+const LANGS=[[2,"Angol"],[9,"Cseh"],[4,"Német"],[8,"Lengyel"],[14,"Magyar"]];
+const stepper=(k,v,unit,st,min,max)=>`<span class="step"><button data-step="${k},${-st},${min},${max}" aria-label="Kevesebb">–</button><output>${num(v)}${unit}</output><button data-step="${k},${st},${min},${max}" aria-label="Több">+</button></span>`;
+const field=(t,s,x)=>`<div class="row"><span class="t"><b>${t}</b>${s?`<span>${s}</span>`:""}</span>${x}</div>`;
+function pageOra(){
+  const al=S.alarms||[], on=S.link==="kesz", faces=S.faces||[];
+  return head()+`<h1>${esc(S.name||"Az órám")}</h1>${ERR[S.error]?`<p class="alert">${ERR[S.error]}</p>`:""}
+  ${on?"":`<button class="main" data-act="retry">Csatlakozás most</button>`}
+  <div class="rows"><button class="row" data-act="findWatch"><span class="t"><b>Óra megkeresése</b><span>Rezegni kezd az óra.</span></span><span class="go">Keresés</span></button>
+  ${S.canCall?`<button class="row" data-act="calls"><span class="t"><b>Telefonálás az óráról</b><span>${S.calls?"Be van kapcsolva, a hívás hangja az órán szól.":"Beszélhetsz az óra mikrofonján és hangszóróján."}</span></span><span class="go">${S.calls?"Kész":"Bekapcsolás"}</span></button>`:""}
+  <button class="row" data-act="city"><span class="t"><b>Időjárás</b><span>${S.cityBad?"Ezt a várost nem találtam, írd be máshogy.":S.city?esc(S.city):"Add meg a városod, és megjelenik az órán."}</span></span><span class="go">${S.city?"Módosítás":"Megadom"}</span></button></div>
+  <h2>Ébresztők</h2><div class="rows">${al.map((a,i)=>`<div class="row"><button class="t" data-alarm="${i}"><b style="font-size:26px;letter-spacing:-.02em">${a.h}:${two(a.m)}</b><span>${a.name?esc(a.name)+", ":""}${repeat(a.days).toLowerCase()}</span></button><button role="switch" aria-checked="${a.on}" aria-label="Ébresztő ${a.h}:${two(a.m)}" data-alon="${i}"><i class="sw" style="display:block"></i></button></div>`).join("")}</div>
+  ${al.length<(S.slots||10)?`<button class="second" data-alarm="-1" ${on?"":"disabled"}>Új ébresztő</button>`:""}
+  <h2>Kijelző</h2><div class="rows">${field("Fényerő","",`<span style="width:52%"><input type="range" min="20" max="100" step="20" value="${pref("bright",60)}" data-range="bright" aria-label="Fényerő"></span>`)}
+  ${sw("wrist",pref("wrist",1),"Csuklómozdulatra bekapcsol","Emeld magad felé, és felvillan a kijelző.")}${sw("h24",pref("h24",1),"24 órás idő","")}</div>
+  ${faces.length?`<h2>Számlap</h2><div class="chips">${faces.map((f,i)=>`<button data-face="${esc(f)}" aria-pressed="${f===S.face}">${i+1}. számlap</button>`).join("")}</div>`:""}
+  <h2>Nyelv az órán</h2><p class="soft">Az óra gyári rendszere szerint magyar menü nincs benne, de a gombbal kipróbálhatod. Az értesítések mindenképp magyarul érkeznek.</p><div class="chips">${LANGS.map(([c,n])=>`<button data-lang="${c}" aria-pressed="${S.lang===c}">${n}</button>`).join("")}</div>
+  <h2>Napi segítség</h2><div class="rows">${field("Napi lépéscél","",stepper("goal",GOAL(),"",500,1000,40000))}
+  ${sw("hr",pref("hr",1),"Folyamatos pulzusmérés","Pontosabb, de jobban fogy az akkumulátor.")}
+  ${sw("water",pref("water",0),"Ivásemlékeztető","8 és 21 óra között.")}${pref("water",0)?field("Milyen gyakran?","",stepper("waterMin",pref("waterMin",90)," perc",15,30,240)):""}
+  ${sw("move",pref("move",0),"Mozgásemlékeztető","Szól, ha sokáig ülsz.")}${pref("move",0)?field("Mennyi ülés után?","",stepper("moveMin",pref("moveMin",60)," perc",15,30,180)):""}</div>
+  <h2>Adataim</h2><p class="soft">Ezekből számol az óra távolságot és kalóriát.</p><div class="rows">${field("Magasság","",stepper("height",pref("height",175)," cm",1,120,220))}${field("Testsúly","",stepper("weight",pref("weight",75)," kg",1,30,200))}${field("Születési év","",stepper("year",pref("year",1991),"",1,1930,2015).replace(num(pref("year",1991)),pref("year",1991)))}</div>
+  <div class="chips"><button data-sex="0" aria-pressed="${!pref("sex",0)}">Férfi</button><button data-sex="1" aria-pressed="${!!pref("sex",0)}">Nő</button></div>
+  <h2>Kapcsolat</h2><div class="rows">${S.firmware?field("Az óra rendszere","",`<span class="v" style="font-size:18px">${S.firmware}</span>`):""}
+  ${S.free?"":`<button class="row" data-act="battery"><span class="t"><b>Futás a háttérben</b><span>Engedd, hogy a telefon ne állítsa le.</span></span><span class="go">Engedem</span></button>`}
+  <button class="row" data-act="log"><span class="t"><b>Hibanapló másolása</b><span>Ezt illeszd be a Claude-beszélgetésbe, ha valami nem működik. Mért adatok is lehetnek benne.</span></span><span class="go">Másolás</span></button>
+  <button class="row" data-act="forget"><span class="t"><b class="danger">Óra leválasztása</b><span>Másik óra párosításához.</span></span></button></div>`;
+}
+
+/* ---------- párosítás ---------- */
+let seen=new Map(), want=[], mode="start", note="", timer=0;
+const macs=t=>[...t.matchAll(/(?<![0-9a-f])(?:[0-9a-f]{2}[:\-]){5}[0-9a-f]{2}(?![0-9a-f])/gi),...t.matchAll(/(?<![0-9a-z])[0-9a-f]{12}(?![0-9a-z])/gi)].map(x=>x[0].replace(/[:\-]/g,"").toUpperCase().match(/../g)).flatMap(a=>[a.join(":"),[...a].reverse().join(":")]);
+const watchPic=(b,s,busy)=>`<div class="watch ${busy?"busy":""}"><div class="case"><div class="screen"><i class="light"></i><div class="glass"><b>${b}</b><span>${s}</span></div></div></div></div>`;
+function pageStart(){
+  const err=note?`<p class="alert" role="alert">${note}</p>`:"";
+  if(mode==="find") return watchPic("Keresés","Tartsd közel az órát",1)+`<h1>${want.length?"Keresem az órát":"Válaszd ki az órádat"}</h1><div class="rows" id="list"></div><button class="second" data-act="cancel">Mégsem</button>`;
+  const now=new Date();
+  return watchPic(`<span style="font-size:50px;color:inherit;margin:0">${now.getHours()}:${two(now.getMinutes())}</span>`,"MillWatch")+`<h1>Kösd össze az órádat</h1><p class="soft">Ébreszd fel az órát, hogy látszódjon rajta a QR-kód. A VeryFitet és a Gadgetbridge-et előbb állítsd le.</p>${err}
+  <button class="main" data-act="qr">QR-kód beolvasása</button><button class="second" data-act="find">Keresés QR-kód nélkül</button>`;
+}
+function startFind(){ seen=new Map(); mode="find"; note=""; render(); run("find"); clearTimeout(timer); if(want.length) timer=setTimeout(()=>{ want=[]; render(); list(); },9000); }
+function list(){ const o=$("#list"); if(!o||want.length) return; const rank=d=>(d.svc?200:0)+(/wow|prisma/i.test(d.name)?100:0)+d.rssi, l=[...seen.values()].filter(d=>d.name||d.svc).sort((a,b)=>rank(b)-rank(a)).slice(0,10), key=l.map(d=>d.mac+d.name).sort().join(); if(key===list.k&&o.children.length) return; list.k=key;
+  o.innerHTML=l.map(d=>`<button class="row" data-pick="${d.mac}"><span class="t"><b>${esc(d.name||"Név nélküli óra")}</b></span><span class="go">Ez az</span></button>`).join("")||'<p class="empty">Még keresem a közeli eszközöket.</p>'; }
+function pick(mac){ clearTimeout(timer); mode="start"; const d=seen.get(mac)||{}; run("pair",mac,d.name||"WOWME Prisma",oldAuth(mac)); }
+function oldAuth(mac){ try{ const a=JSON.parse(localStorage.getItem("mw_auth_"+mac)); return Array.isArray(a)&&a.length===12?a.map(x=>x.toString(16).padStart(2,"0")).join(""):""; }catch(e){ return ""; } }
+/* A tesztverzióval már párosított órát magától átveszi */
+function adopt(){ try{ if(S.mac) return; for(let i=0;i<localStorage.length;i++){ const m=/^mw_auth_((?:[0-9A-F]{2}:){5}[0-9A-F]{2})$/.exec(localStorage.key(i)); if(m) return run("pair",m[1],"WOWME Prisma",oldAuth(m[1])); } }catch(e){} }
+
+/* ---------- lapok alulról ---------- */
+function sheet(html,wire){ sheetOpen=true; $("#over").innerHTML=`<div class="back"></div><div class="panel" role="dialog" aria-modal="true">${html}</div>`; $(".back").onclick=close; wire($(".panel")); }
+function close(){ sheetOpen=false; $("#over").innerHTML=""; refresh(); }
+function citySheet(){ sheet(`<h2>Melyik városban vagy?</h2><input type="text" id="city" value="${esc(S.city)}" autocomplete="off" placeholder="Például Budapest" aria-label="Város"><button class="main" style="margin-top:14px">Mentés</button><button class="second">Mégsem</button>`,p=>{ const i=$("#city"); i.focus(); $(".main",p).onclick=()=>{ if(i.value.trim()){ run("city",i.value.trim()); S.city=i.value.trim(); } close(); }; $(".second",p).onclick=close; }); }
+function alarmSheet(i){
+  const l=[...(S.alarms||[])], a=i<0?{on:true,h:7,m:0,days:31,name:""}:{...l[i]};
+  sheet(`<h2>${i<0?"Új ébresztő":"Ébresztő"}</h2><input type="time" id="at" value="${two(a.h)}:${two(a.m)}" style="font-size:34px;font-weight:700;text-align:center" aria-label="Időpont"><div class="chips">${DAYS.map((d,k)=>`<button data-d="${k}" aria-pressed="${!!(a.days>>k&1)}">${d}</button>`).join("")}</div>
+  <input type="text" id="an" maxlength="20" value="${esc(a.name)}" placeholder="Név, például Munka" aria-label="Név"><button class="main" style="margin-top:14px">Mentés</button>${i<0?"":'<button class="second danger" id="ad">Törlés</button>'}<button class="second" id="ac">Mégsem</button>`,p=>{
+    $$("[data-d]",p).forEach(b=>b.onclick=()=>{ a.days^=1<<b.dataset.d; b.setAttribute("aria-pressed",!!(a.days>>b.dataset.d&1)); });
+    const put=n=>{ S.alarms=n; run("alarms",JSON.stringify(n)); close(); };
+    $(".main",p).onclick=()=>{ const [h,m]=$("#at").value.split(":").map(Number); if(isNaN(m)) return; a.h=h; a.m=m; a.name=$("#an").value.trim(); a.on=true; if(i<0) l.push(a); else l[i]=a; put(l); };
+    const d=$("#ad"); if(d) d.onclick=()=>{ l.splice(i,1); put(l); }; $("#ac").onclick=close; });
+}
+function forgetSheet(){ sheet(`<h2>Leválasztod az órát?</h2><p>A telefonon lévő egészségadataid megmaradnak. Az órát utána újra párosítani kell.</p><button class="main">Leválasztás</button><button class="second">Mégsem</button>`,p=>{ $(".main",p).onclick=()=>{ try{ Object.keys(localStorage).filter(k=>k.startsWith("mw_auth_")).forEach(k=>localStorage.removeItem(k)); }catch(e){} run("forget"); S.mac=""; tab="ma"; close(); }; $(".second",p).onclick=close; }); }
+
+/* ---------- megjelenítés ---------- */
+const PAGES={ma:pageMa,eg:pageEg,ert:pageErt,ora:pageOra}, TABS=[["ma","Ma"],["eg","Egészség"],["ert","Értesítések"],["ora","Óra"]];
+let shown="";
+function render(play){
+  sky(); const first=!S.mac, y=scrollY, id=first?"start":tab;
+  $("#page").innerHTML=first?pageStart():PAGES[tab](); $("#nav").hidden=first;
+  $("#nav div").innerHTML=TABS.map(([k,n])=>`<button data-tab="${k}" ${k===tab?'aria-current="page"':""}>${ico(k)}${n}</button>`).join("");
+  if(id!==shown){ scrollTo(0,0); shown=id; play=true; } else scrollTo(0,y);
+  if(!first){ $$("[data-spark]").forEach(c=>spark(c,c.dataset.spark)); $$("[data-chart]").forEach(c=>drawChart(c)); if(tab==="ma") play?playDial():drawDial(1); }
+  let r=$(".ring"); if(S.ringing&&!r){ r=document.createElement("div"); r.className="ring"; r.innerHTML='<b>Itt a telefonod!</b><button>Megvan</button>'; $("button",r).onclick=()=>run("stopRing"); document.body.append(r); } else if(!S.ringing&&r) r.remove();
+}
+function load(){ D=get("day",tab==="ma"?0:day); W=get("days",7); }
+function refresh(){ const old=S.synced, was=S.mac; S=get("state")||S; load(); const a=document.activeElement; if(sheetOpen||held>=0||(a&&a.type==="range")) return; if(!S.mac&&mode==="find") return; render(old!==S.synced||was!==S.mac); }
+window.mw={
+  changed:refresh, back(){ if(sheetOpen){ close(); return true; } if(!S.mac&&mode==="find"){ act.cancel(); return true; } if(tab!=="ma"&&S.mac){ tab="ma"; load(); render(); return true; } return false; },
+  qr(t){ want=macs(t); startFind(); }, qrError(m){ if(m!=="cancel"){ note="A kódolvasó most nem indult el. Próbáld újra fél perc múlva, vagy keresd meg az órát QR-kód nélkül."; render(); } },
+  found(mac,name,svc,rssi){ const o=seen.get(mac)||{}; seen.set(mac,{mac,name:name||o.name||"",svc:svc||o.svc,rssi}); if(mode!=="find") return; if(want.includes(mac)) return pick(mac); list(); },
+  scanError(c){ clearTimeout(timer); mode="start"; note=c==="perm"?"Az apphoz engedélyezni kell a közeli eszközök elérését. Ha nem kérdez rá, a telefon beállításaiban, a MillWatch engedélyeinél kapcsold be.":c==="off"?"Kapcsold be a Bluetootht, és próbáld újra.":"Nem indult el a keresés. Kapcsold ki-be a Bluetootht, és próbáld újra."; render(); }
+};
+const act={
+  sync(){ S.link==="kesz"?run("sync"):run("retry"); }, ora(){ tab="ora"; render(); }, retry(){ run("retry"); }, listener(){ S.listener||tab==="ert"?run("listener"):(tab="ert",render()); },
+  battery(){ run("battery"); }, city:citySheet, prev(){ day++; load(); render(); }, next(){ if(day) day--; load(); render(); }, qr(){ note=""; run("qr"); }, find(){ want=[]; startFind(); list(); },
+  cancel(){ clearTimeout(timer); run("stopFind"); mode="start"; render(); }, forget:forgetSheet, log(e){ run("copy",`MillWatch napló\nÁllapot: ${S.link} ${S.error||""}, rendszer ${S.firmware||"-"}, akku ${S.battery}\n`+N.get("log",0)); $(".go",e).textContent="Kimásolva"; },
+  test(e){ run("test"); e.textContent=S.link==="kesz"?"Elküldve, nézd meg az órát":"Előbb csatlakozzon az óra"; }, calls(){ run("calls"); }, findWatch(e){ run("findWatch"); $(".go",e).textContent="Rezeg"; }, appInfo(){ run("appInfo"); }
+};
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b||b.disabled||e.target.closest("#over,.ring")) return; const s=b.dataset;
+  if(s.tab){ tab=s.tab; day=0; load(); render(); } else if(s.act) act[s.act](b);
+  else if(s.go){ tab="eg"; day=0; load(); render(); const t=$("#g-"+s.go); if(t) scrollTo(0,t.offsetTop-14); }
+  else if(s.sw){ const v=b.getAttribute("aria-checked")!=="true"; b.setAttribute("aria-checked",v); run("tick"); if(s.sw==="app"){ S.apps[s.app].on=v; run("app",s.app,v?1:0); } else { save(s.sw,v?1:0); if(/water|move/.test(s.sw)) render(); } }
+  else if(s.step){ const [k,d,lo,hi]=s.step.split(","), o=$("output",b.parentNode), def={goal:8000,waterMin:90,moveMin:60,height:175,weight:75,year:1991}[k], v=Math.max(+lo,Math.min(+hi,pref(k,def)+ +d)); S.prefs[k]=v; o.textContent=(k==="year"?v:num(v))+({waterMin:" perc",moveMin:" perc",height:" cm",weight:" kg"}[k]||""); run("tick"); clearTimeout(act.t); act.t=setTimeout(()=>{ if(k==="height"&&S.prefs.weight===undefined) save("weight",75); if(k==="weight"&&S.prefs.height===undefined) save("height",175); save(k,v); },500); }
+  else if(s.lang){ save("lang",+s.lang); S.lang=+s.lang; render(); } else if(s.sex){ save("sex",+s.sex); render(); }
+  else if(s.face){ run("face",s.face); S.face=s.face; render(); } else if(s.alarm) alarmSheet(+s.alarm);
+  else if(s.alon){ const l=S.alarms; l[s.alon].on=!l[s.alon].on; b.setAttribute("aria-checked",l[s.alon].on); run("alarms",JSON.stringify(l)); } else if(s.pick) pick(s.pick);
+});
+document.addEventListener("change",e=>{ if(e.target.dataset.range){ save(e.target.dataset.range,+e.target.value); e.target.blur(); } });
+document.addEventListener("touchstart",e=>{ if(e.target.id==="dial"&&holdDial(e.touches[0])) e.preventDefault(); },{passive:false});
+document.addEventListener("touchmove",e=>{ if(held>=0){ holdDial(e.touches[0]); e.preventDefault(); } },{passive:false});
+const letGo=()=>{ if(held<0) return; held=-1; render(); };
+document.addEventListener("touchend",()=>setTimeout(letGo,900)); document.addEventListener("touchcancel",letGo);
+document.addEventListener("pointermove",e=>{ if(e.target.dataset&&e.target.dataset.chart) touchChart(e.target,e); });
+document.addEventListener("pointerdown",e=>{ if(e.target.dataset&&e.target.dataset.chart) touchChart(e.target,e); });
+addEventListener("resize",()=>render()); setInterval(()=>{ if(!sheetOpen&&held<0&&tab==="ma"&&S.mac){ sky(); drawDial(1); } },60000);
+
+/* ---------- mintaadatok a böngészős előnézethez ---------- */
+function demo(){
+  let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647, mid=b=>{ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-b); return d/1000; };
+  const st={mac:"AA",name:"WOWME Prisma",link:"kesz",battery:80,firmware:"1.1.6",listener:true,free:true,city:"Budapest",temp:3.4,synced:1,lang:2,slots:10,canCall:true,calls:false,face:"local_2",faces:["local_1","local_2","local_3","local_4"],
+    alarms:[{on:true,h:6,m:30,days:31,name:"Munka"},{on:false,h:8,m:45,days:96,name:""}],prefs:{},apps:{"a":{name:"Messenger",on:true},"b":{name:"Gmail",on:true},"c":{name:"Todoist",on:false}}};
+  if(/start/.test(location.hash)) st.mac="";
+  const make=b=>{ seed=7+b*13; const f=mid(b), now=b?f+86400:Math.max(f+54000,Date.now()/1000), d={from:f,to:f+86400,steps:[],dist:[],kcal:[],hr:[],spo2:[],stress:[],hrv:[],sleep:[],work:[]};
+    for(let i=0;i<96;i++){ const t=f+i*900, h=i/4; if(t>now) break; const act=h<6.5?0:(h<8.5||h>11.5&&h<13||h>16.5&&h<19)?.8:.35; if(rnd()<act){ const s=Math.round(30+rnd()*rnd()*1100*act); d.steps.push([t,s]); d.dist.push([t,Math.round(s*.72)]); d.kcal.push([t,Math.round(s*.042)]); } }
+    for(let i=0;i<288;i++){ const t=f+i*300, h=i/12; if(t>now) break; const v=Math.round((h<6.5?56:74)+Math.sin(h*1.7)*6+rnd()*8+((h>7&&h<8.3||h>17&&h<18.2)?26:0)); d.hr.push([t,v,v-4,v+7]); } const e=d.hr[d.hr.length-1]; d.last=[[e[0],e[1]]];
+    for(let t=f+1800;t<now;t+=3600){ d.spo2.push([t,95+Math.round(rnd()*4)]); d.stress.push([t,Math.round(22+rnd()*38)]); }
+    let t=f-2700; [[2,25],[3,48],[2,30],[4,22],[1,4],[2,42],[3,40],[4,28],[2,50],[3,18],[4,34],[2,38],[1,6],[2,20]].forEach(([k,m])=>{ d.sleep.push([t,k,m]); t+=m*60; });
+    if(b===1) d.work.push([f+61200,2520,16,4200,231,3150,118,142]); return d; };
+  return {get(w,n){ return w==="state"?JSON.stringify(st):w==="day"?JSON.stringify(make(n)):w==="days"?JSON.stringify([6,5,4,3,2,1,0].map(b=>[mid(b),make(b).steps.reduce((a,r)=>a+r[1],0),405,72,40,97])):""; }, set(k,v){ st.prefs[k]=v; }, run(){} };
+}
+adopt(); load(); render(true);
+document.fonts&&document.fonts.ready.then(()=>{ if(tab==="ma"&&S.mac) drawDial(1); });
+</script>
+</body>
+</html>

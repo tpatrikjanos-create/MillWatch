@@ -10,12 +10,16 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelUuid;
-import android.view.WindowManager;
+import android.provider.Settings;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
@@ -23,111 +27,107 @@ import com.google.mlkit.vision.barcode.common.Barcode;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.util.ArrayDeque;
-import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
 
-/** A felület az index.html, ez az osztály adja alá a QR-olvasót és a Bluetootht. */
+/** A felület az app.html. Ez az osztály köti össze az óraszolgáltatással, és ez keres új órát. */
 @SuppressLint("MissingPermission")
 @SuppressWarnings("deprecation")
 public class MainActivity extends Activity {
-    private static UUID uuid(String s) { return UUID.fromString("0000" + s + "-0000-1000-8000-00805f9b34fb"); }
-    private static final UUID SVC = uuid("0af0"), WRITE = uuid("0af6"), CCCD = uuid("2902");
-    private static final UUID[] NOTIFY = {uuid("0af7"), uuid("0af2")};
-
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
     private WebView web;
     private BluetoothAdapter adapter;
     private BluetoothLeScanner scanner;
-    private BluetoothGatt gatt;
-    private BluetoothGattCharacteristic writer;
-    private boolean ready, writing;
-    private int nextNotify;
     private Runnable afterPermission;
-    private final Runnable timeout = () -> finishConnect("TIMEOUT");
+    private final Runnable changed = () -> js("changed");
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         adapter = ((BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE)).getAdapter();
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setTextZoom(100);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.addJavascriptInterface(new Bridge(), "MWNative");
         setContentView(web);
-        web.loadUrl("file:///android_asset/index.html");
+        web.loadUrl("file:///android_asset/app.html");
+        WatchService.start(this);
     }
 
     @Override
-    protected void onDestroy() {
-        stopScan();
-        close();
-        web.destroy();
-        super.onDestroy();
+    protected void onResume() {
+        super.onResume();
+        WatchService.screen = () -> { ui.removeCallbacks(changed); ui.postDelayed(changed, 60); };
+        if (WatchService.live == null) WatchService.start(this); else WatchService.live.sync();
+        changed.run();
     }
 
+    @Override
+    protected void onPause() { WatchService.screen = null; super.onPause(); }
+
+    @Override
+    protected void onDestroy() { stopScan(); web.destroy(); super.onDestroy(); }
+
+    @Override
+    public void onBackPressed() { web.evaluateJavascript("mw.back()", r -> { if (!"true".equals(r)) moveTaskToBack(true); }); }
+
     private void js(String fn, Object... args) {
-        StringBuilder s = new StringBuilder("mw.").append(fn).append('(');
-        for (int i = 0; i < args.length; i++) {
-            if (i > 0) s.append(',');
-            s.append(args[i] instanceof String ? JSONObject.quote((String) args[i]) : String.valueOf(args[i]));
-        }
+        StringBuilder s = new StringBuilder("window.mw&&mw.").append(fn).append('(');
+        for (int i = 0; i < args.length; i++) s.append(i > 0 ? "," : "").append(args[i] instanceof String ? JSONObject.quote((String) args[i]) : String.valueOf(args[i]));
         String call = s.append(')').toString();
         ui.post(() -> { if (!isDestroyed()) web.evaluateJavascript(call, null); });
     }
 
     /* ---------- engedélyek ---------- */
     private void withBluetooth(Runnable action) {
-        String[] need = Build.VERSION.SDK_INT >= 31
-                ? new String[]{Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT}
-                : new String[]{Manifest.permission.ACCESS_FINE_LOCATION};
-        for (String p : need) {
-            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
-                afterPermission = action;
-                requestPermissions(need, 1);
-                return;
-            }
-        }
-        if (adapter == null || !adapter.isEnabled()) {
+        List<String> need = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 31) { need.add(Manifest.permission.BLUETOOTH_SCAN); need.add(Manifest.permission.BLUETOOTH_CONNECT); }
+        else need.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        boolean ok = true;
+        for (String p : need) ok &= checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
+        if (!ok) {
+            if (Build.VERSION.SDK_INT >= 33) need.add(Manifest.permission.POST_NOTIFICATIONS);
+            afterPermission = action;
+            requestPermissions(need.toArray(new String[0]), 1);
+        } else if (adapter == null || !adapter.isEnabled()) {
             js("scanError", "off");
             if (adapter != null) startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
-            return;
-        }
-        action.run();
+        } else action.run();
     }
 
     @Override
     public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         Runnable action = afterPermission;
         afterPermission = null;
-        for (int r : results) if (r != PackageManager.PERMISSION_GRANTED) { js("scanError", "perm"); return; }
-        if (results.length == 0) { js("scanError", "perm"); return; }
-        if (action != null) withBluetooth(action);
+        boolean ok = results.length > 0;
+        for (int i = 0; i < results.length; i++) if (!Manifest.permission.POST_NOTIFICATIONS.equals(names[i])) ok &= results[i] == PackageManager.PERMISSION_GRANTED;
+        if (!ok) js("scanError", "perm"); else if (action != null) withBluetooth(action);
     }
 
-    /* ---------- keresés ---------- */
+    /* ---------- óra keresése ---------- */
     private final ScanCallback found = new ScanCallback() {
         @Override
         public void onScanResult(int type, ScanResult r) {
             ScanRecord rec = r.getScanRecord();
             String name = rec != null && rec.getDeviceName() != null ? rec.getDeviceName() : r.getDevice().getName();
-            boolean svc = rec != null && rec.getServiceUuids() != null && rec.getServiceUuids().contains(new ParcelUuid(SVC));
+            boolean svc = rec != null && rec.getServiceUuids() != null && rec.getServiceUuids().contains(new ParcelUuid(WatchService.SVC));
             js("found", r.getDevice().getAddress(), name == null ? "" : name, svc, r.getRssi());
         }
 
         @Override
-        public void onScanFailed(int error) { js("scanError", "fail" + error); }
+        public void onScanFailed(int error) { js("scanError", "fail"); }
     };
 
     private void startScan() {
         stopScan();
-        // Amit egy másik app már fog, az nem hirdeti magát, de innen így is elérhető
-        BluetoothManager bm = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
-        for (BluetoothDevice d : bm.getConnectedDevices(BluetoothProfile.GATT))
+        for (BluetoothDevice d : ((BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE)).getConnectedDevices(BluetoothProfile.GATT))
             js("found", d.getAddress(), d.getName() == null ? "" : d.getName(), false, -30);
         scanner = adapter.getBluetoothLeScanner();
         if (scanner == null) { js("scanError", "off"); return; }
@@ -139,142 +139,76 @@ public class MainActivity extends Activity {
         scanner = null;
     }
 
-    /* ---------- kapcsolat ---------- */
-    private void open(String mac) {
-        stopScan();
-        close();
-        BluetoothDevice d;
-        try { d = adapter.getRemoteDevice(mac); } catch (IllegalArgumentException e) { js("connected", "BADMAC"); return; }
-        ui.postDelayed(timeout, 25000);
-        gatt = d.connectGatt(this, false, callback, BluetoothDevice.TRANSPORT_LE);
-    }
-
-    private void close() {
-        ui.removeCallbacks(timeout);
-        ready = false;
-        writing = false;
-        writer = null;
-        queue.clear();
-        if (gatt != null) { gatt.disconnect(); gatt.close(); gatt = null; }
-    }
-
-    /** Üres hiba: kész, írható. Egy csatlakozásra egyszer válaszol. */
-    private void finishConnect(String error) {
-        if (gatt == null || ready) return;
-        if (error.isEmpty()) { ui.removeCallbacks(timeout); ready = true; } else close();
-        js("connected", error);
-    }
-
-    private void enableNext(BluetoothGatt g) {
-        BluetoothGattService s = g.getService(SVC);
-        while (nextNotify < NOTIFY.length) {
-            BluetoothGattCharacteristic c = s.getCharacteristic(NOTIFY[nextNotify++]);
-            if (c == null) continue;
-            g.setCharacteristicNotification(c, true);
-            BluetoothGattDescriptor d = c.getDescriptor(CCCD);
-            if (d == null) continue;
-            d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
-            if (g.writeDescriptor(d)) return;
-        }
-        finishConnect("");
-    }
-
-    private final BluetoothGattCallback callback = new BluetoothGattCallback() {
-        /** A Bluetooth-szálról a főszálra, és csak az aktuális kapcsolat eseményei számítanak. */
-        private void on(BluetoothGatt g, Runnable r) { ui.post(() -> { if (g == gatt) r.run(); }); }
-
-        @Override
-        public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
-            on(g, () -> {
-                if (state == BluetoothProfile.STATE_CONNECTED) {
-                    if (!g.requestMtu(247)) g.discoverServices();
-                } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
-                    if (ready) { close(); js("gone"); } else finishConnect("GATT" + status);
-                }
-            });
-        }
-
-        @Override
-        public void onMtuChanged(BluetoothGatt g, int mtu, int status) {
-            on(g, () -> { if (!ready && writer == null) g.discoverServices(); });
-        }
-
-        @Override
-        public void onServicesDiscovered(BluetoothGatt g, int status) {
-            on(g, () -> {
-                if (ready || writer != null) return;
-                BluetoothGattService s = g.getService(SVC);
-                writer = s == null ? null : s.getCharacteristic(WRITE);
-                if (writer == null) { finishConnect("NOSVC"); return; }
-                nextNotify = 0;
-                enableNext(g);
-            });
-        }
-
-        @Override
-        public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) {
-            on(g, () -> { if (!ready) enableNext(g); });
-        }
-
-        @Override
-        public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
-            on(g, () -> { writing = false; pump(); });
-        }
-
-        @Override
-        public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
-            byte[] v = c.getValue();
-            if (v == null) return;
-            StringBuilder s = new StringBuilder();
-            for (byte b : v) s.append(String.format("%02x", b));
-            on(g, () -> js("data", s.toString()));
-        }
-    };
-
-    private void pump() {
-        if (writing || !ready || queue.isEmpty()) return;
-        boolean quick = (writer.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0;
-        writer.setWriteType(quick ? BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE : BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
-        writer.setValue(queue.peek());
-        if (gatt.writeCharacteristic(writer)) { writing = true; queue.poll(); }
-        else ui.postDelayed(this::pump, 60);
-    }
+    private void go(Intent i) { try { startActivity(i); } catch (RuntimeException e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); } }
 
     /* ---------- amit a felület hívhat ---------- */
     private class Bridge {
+        /** Adatkérés: azonnal válaszol. */
         @JavascriptInterface
-        public void scanQr() {
-            ui.post(() -> GmsBarcodeScanning.getClient(MainActivity.this,
-                            new GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build())
-                    .startScan()
-                    .addOnSuccessListener(b -> js("qr", b.getRawValue() == null ? "" : b.getRawValue()))
-                    .addOnCanceledListener(() -> js("qrError", "cancel"))
-                    .addOnFailureListener(e -> js("qrError", String.valueOf(e.getMessage()))));
+        public String get(String what, int n) {
+            try {
+                Store s = Store.get(MainActivity.this);
+                switch (what) {
+                    case "state": return WatchService.state(MainActivity.this).toString();
+                    case "day": return s.dayJson(n).toString();
+                    case "days": return s.daysJson(n).toString();
+                    case "log": return WatchService.live == null ? "" : WatchService.live.diary();
+                    default: return "null";
+                }
+            } catch (JSONException | RuntimeException e) { return "null"; }
         }
 
         @JavascriptInterface
-        public void find() { ui.post(() -> withBluetooth(MainActivity.this::startScan)); }
-
-        @JavascriptInterface
-        public void stopFind() { ui.post(MainActivity.this::stopScan); }
-
-        @JavascriptInterface
-        public void connect(String mac) { ui.post(() -> withBluetooth(() -> open(mac))); }
-
-        @JavascriptInterface
-        public void disconnect() { ui.post(MainActivity.this::close); }
-
-        @JavascriptInterface
-        public void write(String hex) {
-            byte[] b = new byte[hex.length() / 2];
-            for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
-            ui.post(() -> { if (ready) { queue.add(b); pump(); } });
+        public void set(String key, int value) {
+            ui.post(() -> { Store.get(MainActivity.this).set(key, value); if (WatchService.live != null) WatchService.live.apply(key); changed.run(); });
         }
 
+        /** Művelet. */
         @JavascriptInterface
-        public void copy(String text) {
-            ui.post(() -> ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE))
-                    .setPrimaryClip(ClipData.newPlainText("MillWatch", text)));
+        public void run(String what, String a, String b, String c) { ui.post(() -> exec(what, a, b, c)); }
+    }
+
+    private void exec(String what, String a, String b, String c) {
+        WatchService w = WatchService.live;
+        Store s = Store.get(this);
+        switch (what) {
+            case "qr":
+                GmsBarcodeScanning.getClient(this, new GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()).startScan()
+                        .addOnSuccessListener(x -> js("qr", x.getRawValue() == null ? "" : x.getRawValue()))
+                        .addOnCanceledListener(() -> js("qrError", "cancel"))
+                        .addOnFailureListener(e -> js("qrError", String.valueOf(e.getMessage())));
+                break;
+            case "find": withBluetooth(this::startScan); break;
+            case "stopFind": stopScan(); break;
+            case "pair": stopScan(); withBluetooth(() -> WatchService.pair(this, a, b, c)); break;
+            case "forget": WatchService.forget(this); break;
+            case "retry": if (w != null) w.connect(false); else withBluetooth(() -> WatchService.start(this)); break;
+            case "sync": if (w != null) w.sync(); break;
+            case "findWatch": if (w != null) w.send(Proto.findWatch()); break;
+            case "stopRing": if (w != null) w.phone.stopRing(); break;
+            case "test": if (w != null) w.notice(7, getPackageName(), "MillWatch", "Működik!", "Árvíztűrő tükörfúrógép. Ő és ű is jól látszik?"); break;
+            case "face": if (w != null) w.showFace(a); break;
+            case "calls": if (w != null) w.pairCalls(); break;
+            case "alarms": try { if (w != null) w.setAlarms(new JSONArray(a)); } catch (JSONException ignored) { } break;
+            case "app":
+                try { JSONObject all = new JSONObject(s.str("apps")); all.getJSONObject(a).put("on", "1".equals(b)); s.set("apps", all.toString()); } catch (JSONException ignored) { }
+                changed.run();
+                break;
+            case "city": s.set("city", a); s.set("cityAt", ""); s.set("weather", ""); s.set("cityBad", 0); if (w != null) w.weather(true); changed.run(); break;
+            case "listener": go(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); break;
+            case "appInfo": go(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); break;
+            case "battery": go(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); break;
+            case "copy": ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("MillWatch", a)); break;
+            case "tick": web.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); break;
+            case "bars": {
+                int color = Color.parseColor(a);
+                getWindow().setStatusBarColor(color);
+                getWindow().setNavigationBarColor(Color.parseColor(b));
+                web.setBackgroundColor(color);
+                getWindow().getDecorView().setSystemUiVisibility("1".equals(c) ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                break;
+            }
+            default:
         }
     }
 }

@@ -83,11 +83,12 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.5;ba
 
   <section id="sStart">
     <button class="main" id="bConnect">Óra csatlakoztatása</button>
-    <button class="second" id="bAll" hidden>Nem látom az órámat a listában</button>
+    <button class="second" id="bAll" hidden>Csak az órák mutatása</button>
     <button class="second" id="bCopyLink" hidden>Oldal címének másolása</button>
     <ol class="todo" id="todo">
       <li>Kapcsold be a telefonon a Bluetootht és a helymeghatározást.</li>
       <li>Nyisd meg a VeryFitet, várd meg, amíg szinkronizál, majd állítsd le: Beállítások, Alkalmazások, VeryFit, Kényszerített leállítás.</li>
+      <li>Ha van Gadgetbridge a telefonon, azt is állítsd le.</li>
       <li>Tartsd az órát a telefon mellett, és nyomd meg a gombot.</li>
     </ol>
   </section>
@@ -198,7 +199,7 @@ async function connect(all){
   catch(e){
     $("bAll").hidden=false;
     if(e.name!=="NotFoundError") warn("A telefon nem engedte a keresést. Kapcsold be a Bluetootht, és engedélyezd a Chrome-nak a közeli eszközöket.");
-    else warn("Nem választottál órát. Ha nem volt a listában, állítsd le a VeryFitet, és próbáld újra.");
+    else warn("Nem választottál órát. Ha nem volt a listában, állítsd le a VeryFitet és a Gadgetbridge-et, és engedélyezd a Chrome-nak a helyadatokat és a közeli eszközöket.");
     return;
   }
   lock(true); face("Kapcsolódás","Tartsd közel az órát","busy");
@@ -341,7 +342,7 @@ async function copy(text,note,ok){
   note(ok);
 }
 
-$("bConnect").onclick=()=>connect(false); $("bAll").onclick=()=>connect(true);
+$("bConnect").onclick=()=>connect(true); $("bAll").onclick=()=>connect(false);
 $("bPair").onclick=pair; $("bStop").onclick=()=>reset("");
 $("bHu").onclick=tryHu; $("bYes").onclick=()=>answer("igen"); $("bNo").onclick=()=>answer("nem");
 $("bCopy").onclick=()=>copy(report(),t=>$("copyNote").textContent=t,"Kimásolva. Illeszd be a Claude-beszélgetésbe.");

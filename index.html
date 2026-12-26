@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#DDE7FA">
+<title>MillWatch óratesztelő</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --mist:#DDE7FA; --paper:#F6F9FF; --ink:#18204A; --soft:#4C5684;
+  --blue:#2C4BFF; --yes:#0B7F5C; --no:#C22F4E; --line:#B9C7E8;
+  --prism:conic-gradient(from 210deg,#FF5D73,#FFAE3D,#F5E663,#2FD19B,#33A6FF,#7A5CFF,#E65CD6,#FF5D73);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--mist);color:var(--ink);
+  font:400 17px/1.5 "Bricolage Grotesque",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:460px;margin:0 auto;padding:20px 20px 56px}
+h1{font-size:20px;font-weight:700;margin:0;text-align:center}
+h2{font-size:25px;line-height:1.2;font-weight:700;margin:0 0 8px;letter-spacing:-.01em;text-wrap:balance}
+h3{font-size:18px;font-weight:700;margin:32px 0 8px}
+p{margin:0 0 14px}
+
+/* Az óra: ez az oldal főszereplője, az eredmény is ezen jelenik meg */
+.watch{position:relative;width:214px;margin:58px auto 62px}
+.watch::before,.watch::after{content:"";position:absolute;left:39px;right:39px;height:52px;background:var(--ink)}
+.watch::before{top:-44px;border-radius:12px 12px 0 0}
+.watch::after{bottom:-44px;border-radius:0 0 12px 12px}
+.crown{position:absolute;right:-9px;top:74px;width:12px;height:40px;border-radius:0 6px 6px 0;background:var(--soft)}
+.case{position:relative;z-index:1;padding:9px;border-radius:54px;background:var(--ink)}
+.screen{position:relative;aspect-ratio:410/494;border-radius:46px;overflow:hidden;background:var(--ink);isolation:isolate}
+.light{position:absolute;inset:-45%;background:var(--prism);z-index:-1}
+.busy .light{animation:spin 3s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+.glass{position:absolute;inset:9px;border-radius:38px;background:var(--paper);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;padding:12px}
+.big{font-size:52px;line-height:1;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.big.word{font-size:31px;letter-spacing:-.03em}
+.small{margin-top:10px;font-size:15px;line-height:1.3;color:var(--soft)}
+.yes .big{color:var(--yes)} .no .big{color:var(--no)}
+
+button{font:inherit;color:inherit;cursor:pointer}
+.main{display:block;width:100%;min-height:60px;padding:14px 20px;border:0;border-radius:18px;background:var(--blue);
+  color:#fff;font-size:19px;font-weight:700}
+.main:active{background:#1D36D1}
+.main:disabled{background:var(--soft);cursor:default}
+.second{display:block;width:100%;min-height:52px;margin-top:10px;padding:12px 18px;border:2px solid var(--line);
+  border-radius:16px;background:transparent;font-weight:600}
+.second:active{background:var(--paper)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pair .second{margin:0}
+
+ol.todo{margin:26px 0 0;padding-left:24px}.todo li{margin-bottom:10px;padding-left:4px}
+.facts{margin:0;border-top:2px solid var(--line)}
+.facts div{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line)}
+.facts dt{color:var(--soft)}.facts dd{margin:0;font-weight:600;text-align:right}
+.ok{color:var(--yes)}.nope{color:var(--soft);font-weight:400!important}
+.langs{line-height:1.7}
+.block{margin-top:30px}
+.note{color:var(--soft);font-size:15px;margin-top:12px}
+.alert{background:#FFE3E8;color:#7F1530;border-radius:16px;padding:14px 16px;margin:0 0 16px}
+details{margin-top:28px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+summary::before{content:"+";width:24px;font-size:22px}details[open] summary::before{content:"–"}
+pre{white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.5;background:var(--paper);border-radius:12px;padding:14px;margin:0}
+@media (prefers-reduced-motion:reduce){.busy .light{animation-duration:14s}}
+</style>
+</head>
+<body>
+<main>
+  <h1>MillWatch óratesztelő</h1>
+
+  <div class="watch" id="watch" role="status" aria-live="polite">
+    <i class="crown"></i>
+    <div class="case"><div class="screen"><i class="light"></i>
+      <div class="glass"><div class="big" id="big">--:--</div><div class="small" id="small">Csatlakozásra vár</div></div>
+    </div></div>
+  </div>
+
+  <div class="alert" id="alert" role="alert" hidden></div>
+
+  <section id="sStart">
+    <button class="main" id="bConnect">Óra csatlakoztatása</button>
+    <button class="second" id="bAll" hidden>Nem látom az órámat a listában</button>
+    <button class="second" id="bCopyLink" hidden>Oldal címének másolása</button>
+    <ol class="todo" id="todo">
+      <li>Kapcsold be a telefonon a Bluetootht és a helymeghatározást.</li>
+      <li>Nyisd meg a VeryFitet, várd meg, amíg szinkronizál, majd állítsd le: Beállítások, Alkalmazások, VeryFit, Kényszerített leállítás.</li>
+      <li>Tartsd az órát a telefon mellett, és nyomd meg a gombot.</li>
+    </ol>
+  </section>
+
+  <section id="sPair" hidden>
+    <h2>Az óra párosítást kér</h2>
+    <p>Az óra csak párosítás után válaszol. Ha megjelenik rajta egy kérdés, fogadd el.</p>
+    <p>Utána a VeryFitben valószínűleg újra kell majd párosítanod. Az órán lévő, még nem szinkronizált adatok elveszhetnek.</p>
+    <button class="main" id="bPair">Párosítás az órával</button>
+    <button class="second" id="bStop">Mégsem</button>
+  </section>
+
+  <section id="sResult" hidden>
+    <h2 id="verdict"></h2>
+    <p id="verdictText"></p>
+
+    <div id="tryBox">
+      <button class="main" id="bHu">Magyar menü kipróbálása</button>
+      <p class="note" id="tryNote">Csak a nyelvbeállítást módosítja. Bármikor vissza tudod állítani.</p>
+    </div>
+    <div id="askBox" hidden>
+      <h2>Nézd meg az órát. Magyar lett a menü?</h2>
+      <div class="pair"><button class="second" id="bYes">Igen, magyar</button><button class="second" id="bNo">Nem</button></div>
+    </div>
+    <div id="backBox" hidden>
+      <h3>Milyen nyelvű legyen az óra?</h3>
+      <div class="pair" id="backBtns"></div>
+      <p class="note" id="backNote" aria-live="polite"></p>
+    </div>
+
+    <div class="block">
+      <button class="second" id="bCopy">Eredmény másolása</button>
+      <p class="note" id="copyNote">Illeszd be a Claude-beszélgetésbe, ebből készül a MillWatch app.</p>
+    </div>
+
+    <h3>Az óra adatai</h3>
+    <dl class="facts" id="info"></dl>
+    <h3>Nyelvek az órában</h3>
+    <p class="langs" id="langs"></p>
+    <h3>Mit tud az óra?</h3>
+    <dl class="facts" id="feats"></dl>
+  </section>
+
+  <details id="dLog" hidden><summary>Technikai részletek</summary><pre id="log"></pre></details>
+</main>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const uuid=n=>`0000${n}-0000-1000-8000-00805f9b34fb`;
+const SVC=uuid("0af0"),WRITE=uuid("0af6"),NOTIFY=uuid("0af7"),NOTIFY2=uuid("0af2");
+const HU=14, LANG_NAME={2:"angol",4:"német",9:"cseh",14:"magyar",17:"szlovák"};
+const hex=a=>[...(a||[])].map(b=>b.toString(16).padStart(2,"0")).join(" ");
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+let dev=null, wr=null, waiters=[], logLines=[], R={}, busy=false, clock=true;
+
+/* ---------- kijelző ---------- */
+function tick(){ if(clock) $("big").textContent=new Date().toLocaleTimeString("hu-HU",{hour:"2-digit",minute:"2-digit"}); }
+tick(); setInterval(tick,5000);
+function face(big,small,cls=""){
+  clock=big===null; $("watch").className="watch "+cls;
+  $("big").className="big"+(clock||/^\d/.test(big)?"":" word");
+  if(clock) tick(); else $("big").textContent=big;
+  $("small").textContent=small;
+}
+function show(id){ for(const s of ["sStart","sPair","sResult"]) $(s).hidden=s!==id; }
+function warn(t){ $("alert").hidden=!t; $("alert").textContent=t||""; }
+function log(t){ logLines.push(t); $("log").textContent=logLines.join("\n"); $("dLog").hidden=false; }
+
+/* ---------- kapcsolat ---------- */
+function onData(e){
+  const v=e.target.value, p=new Uint8Array(v.buffer,v.byteOffset,v.byteLength).slice();
+  if(p.length<2) return;
+  log(p[0]===4 ? `< párosítás ${hex(p.slice(0,3))}` : `< ${hex(p)}`);   // a párosítás kódja nem kerül a naplóba
+  const i=waiters.findIndex(w=>w.match(p));
+  if(i>=0) waiters.splice(i,1)[0].done(p);
+}
+function waitFor(match,ms){
+  let w; const pr=new Promise(res=>{
+    const t=setTimeout(()=>{ waiters=waiters.filter(x=>x!==w); res(null); },ms);
+    w={match,done:p=>{clearTimeout(t);res(p);}}; waiters.push(w);
+  });
+  return pr;
+}
+async function send(bytes){
+  log(bytes[0]===4 ? `> párosítás ${hex(bytes.slice(0,2))}` : `> ${hex(bytes)}`);
+  const d=new Uint8Array(bytes);
+  if(wr.properties.writeWithoutResponse) await wr.writeValueWithoutResponse(d);
+  else await wr.writeValueWithResponse(d);
+}
+/* Lekérdezés: a válasz ugyanazzal a két bájttal kezdődik */
+async function ask(key,ms=2500,tries=2){
+  for(let i=0;i<tries;i++){
+    const w=waitFor(p=>p[0]===2&&p[1]===key,ms);
+    await send([2,key]); const p=await w;
+    if(p&&p.length>2) return p.slice(2);
+  }
+  return null;
+}
+
+async function connect(all){
+  if(busy) return; warn("");
+  const opt={optionalServices:[SVC]};
+  if(all) opt.acceptAllDevices=true;
+  else opt.filters=[{services:[SVC]},{namePrefix:"WOWME"},{namePrefix:"WowME"},{namePrefix:"Wowme"},{namePrefix:"Prisma"},{namePrefix:"PRISMA"}];
+  try{ dev=await navigator.bluetooth.requestDevice(opt); }
+  catch(e){
+    $("bAll").hidden=false;
+    if(e.name!=="NotFoundError") warn("A telefon nem engedte a keresést. Kapcsold be a Bluetootht, és engedélyezd a Chrome-nak a közeli eszközöket.");
+    else warn("Nem választottál órát. Ha nem volt a listában, állítsd le a VeryFitet, és próbáld újra.");
+    return;
+  }
+  lock(true); face("Kapcsolódás","Tartsd közel az órát","busy");
+  try{
+    R={name:dev.name||"ismeretlen"}; logLines=[]; waiters=[];
+    dev.removeEventListener("gattserverdisconnected",lost); dev.addEventListener("gattserverdisconnected",lost);
+    let srv; for(let i=0;;i++){ try{ srv=await dev.gatt.connect(); break; }catch(e){ if(i>=2) throw e; await sleep(900);} }
+    let s; try{ s=await srv.getPrimaryService(SVC); }
+    catch(e){ throw e.name==="NotFoundError"?new Error("NOSVC"):e; }
+    wr=await s.getCharacteristic(WRITE);
+    for(const u of [NOTIFY,NOTIFY2]){
+      try{ const c=await s.getCharacteristic(u); c.addEventListener("characteristicvaluechanged",onData); await c.startNotifications(); }
+      catch(e){ if(u===NOTIFY) throw e; }
+    }
+    let base=await ask(2);
+    if(!base){ const a=loadAuth(); if(a&&await sendAuth(a)) base=await ask(2); }
+    if(!base){ lock(false); face("Párosítás","Az óra engedélyt kér"); show("sPair"); return; }
+    await readAll(base);
+  }catch(e){ fail(e); }
+}
+function lost(){ if(dev) log("Az óra kapcsolata megszakadt."); if(!busy&&!$("sPair").hidden) reset("Megszakadt a kapcsolat az órával. Csatlakoztasd újra."); }
+function fail(e){
+  log("Hiba: "+(e.name||"")+" "+e.message);
+  reset(e.message==="NOSVC"
+    ? "Ez az eszköz nem a várt módon kommunikál. Ellenőrizd, hogy az órát választottad-e a listából."
+    : "Nem sikerült kapcsolódni. Állítsd le a VeryFitet, kapcsold ki-be a Bluetootht, és próbáld újra.");
+}
+function reset(msg){ lock(false); face(null,"Csatlakozásra vár"); show("sStart"); $("bAll").hidden=false; warn(msg); if(dev&&dev.gatt.connected) dev.gatt.disconnect(); }
+function lock(b){ busy=b; for(const x of document.querySelectorAll("button")) x.disabled=b; }
+
+/* ---------- párosítás ---------- */
+const authKey=()=>"mw_auth_"+(dev.id||dev.name);
+function loadAuth(){ try{ const a=JSON.parse(localStorage.getItem(authKey())); return Array.isArray(a)&&a.length===12?a:null; }catch(e){ return null; } }
+function saveAuth(a){ try{ localStorage.setItem(authKey(),JSON.stringify(a)); }catch(e){} }
+async function sendAuth(a){
+  const w=waitFor(p=>p[0]===4&&(p[1]===5||p[1]===3),20000);
+  await send([4,5,12,0,...a]); const p=await w;
+  return !!p&&p[2]===0;
+}
+async function pair(){
+  if(busy) return; lock(true); warn(""); face("Párosítás","Fogadd el az órán, ha kérdezi","busy");
+  try{
+    const w=waitFor(p=>p[0]===4&&p[1]===1,30000);
+    await send([4,1,2,2,1,3]); const p=await w;
+    if(!p) return reset("Az óra nem válaszolt a párosításra. A VeryFitben válaszd le az órát, és próbáld újra.");
+    if(p[2]!==0) return reset("Az óra elutasította a párosítást. A VeryFitben válaszd le az órát, és próbáld újra.");
+    if(p.length>=17){
+      const c=p.slice(5,17), a=[];
+      for(let i=0;i<6;i++){ a[i]=c[i+6]; a[i+6]=c[i]^c[i+6]; }
+      if(!await sendAuth(a)) return reset("Az óra nem fogadta el a párosítást. A VeryFitben válaszd le az órát, és próbáld újra.");
+      saveAuth(a);
+    }
+    const base=await ask(2,3000,3);
+    if(!base) return reset("A párosítás után sem jött válasz. Másold ki a technikai részleteket, és küldd el a Claude-beszélgetésbe.");
+    await readAll(base);
+  }catch(e){ fail(e); }
+}
+
+/* ---------- kiolvasás ---------- */
+const bit=(a,i,b)=>!!a&&i<a.length&&!!(a[i]>>b&1);
+const LANGS={
+  b17:["kínai","angol","francia","német","olasz","spanyol","japán","cseh"],
+  e0:["román","litván","holland","szlovén","magyar","lengyel","orosz","ukrán"],
+  e2:["szlovák","dán","horvát","indonéz","koreai","hindi","portugál","török"],
+  e10:["thai","vietnámi","burmai","filippínó","hagyományos kínai","görög","arab","svéd"]
+};
+async function readAll(base){
+  $("tryBox").hidden=false; $("askBox").hidden=true; $("backBox").hidden=true;
+  face("Kiolvasás","Pár másodperc","busy");
+  R.base=base; R.ext=await ask(7); R.fw=await ask(0xeb,1500,1); R.dev=await ask(1,1500,1); R.bat=await ask(5,1500,1);
+  R.unitsA=await ask(0x11,1500,1); R.unitsB=await ask(0x22,1500,1);
+  R.units=[R.unitsA,R.unitsB].find(goodUnits)||null; R.lang=R.units?R.units[4]:null;
+  const {base:b,ext:x}=R, list=[];
+  for(const [k,names] of Object.entries(LANGS)){ const a=k[0]==="b"?b:x, i=+k.slice(1); names.forEach((n,j)=>{ if(bit(a,i,j)) list.push(n); }); }
+  R.list=list; R.hu=bit(x,0,4); R.dl=bit(x,9,6); R.lib=bit(x,14,0);
+  R.sure=bit(b,17,1)&&!!x;     // az angol biztosan benne van; ha nem látszik, a táblázat nem értelmezhető
+  lock(false); render();
+}
+const goodUnits=u=>!!u&&u.length>=6&&u[0]>=1&&u[0]<=3&&u[4]>=1&&u[4]<=60&&u[5]<=2;
+
+function verdict(){
+  if(R.menu==="igen") return ["Magyar az óramenü","A beállítás működik, a MillWatch app is így fogja kérni.","Magyar","Működik","yes"];
+  if(R.menu==="nem") return ["Nem lett magyar a menü","Az óra elfogadta vagy figyelmen kívül hagyta a kérést, de nincs hozzá magyar szövege. Másold ki az eredményt, abból látszik a következő lépés.","Nincs","magyar menü","no"];
+  if(!R.sure) return ["Az óra válaszol, de a nyelvlistája nem egyértelmű","Próbáld ki a magyar menüt, úgy biztosan kiderül.","Él","Az óra válaszol",""];
+  if(R.hu) return ["Az óra jelzi a magyar nyelvet","Próbáld ki, és nézd meg a menüt az órán.","Magyar","Van az órában","yes"];
+  if(R.dl||R.lib) return ["Nincs benne magyar, de jelzi, hogy tud nyelvet fogadni","Ehhez magyar nyelvi csomag kell. A próbát így is érdemes megcsinálni.","Talán","Letölthető nyelv",""];
+  return ["Az óra nem jelez magyar nyelvet","Előfordulhat, hogy a lista hiányos, ezért egy próbát megér.","Nincs","magyar a listában","no"];
+}
+function row(k,v,c=""){ const d=document.createElement("div"),a=document.createElement("dt"),b=document.createElement("dd"); a.textContent=k;b.textContent=v;b.className=c;d.append(a,b);return d; }
+function render(){
+  const v=verdict(); $("verdict").textContent=v[0]; $("verdictText").textContent=v[1]; face(v[2],v[3],v[4]); show("sResult");
+  const bat=R.bat&&R.bat.length>=5&&R.bat[4]<=100?R.bat[4]+"%":"nem adta meg";
+  $("info").replaceChildren(row("Név",R.name),row("Töltöttség",bat),
+    row("Rendszerverzió",R.fw&&R.fw.length>=3?[...R.fw.slice(0,3)].join("."):"nem adta meg"),
+    row("Beállított nyelv",R.lang?(LANG_NAME[R.lang]||R.lang+". számú"):"nem adta meg"),
+    row("Nyelvletöltés",R.ext?(R.dl||R.lib?"jelzi":"nem jelzi"):"nem adta meg"));
+  $("langs").textContent=R.list.length?R.list.join(", "):"Az óra nem adott nyelvlistát.";
+  $("feats").replaceChildren(...features().map(([n,h])=>row(n,h?"igen":"nem jelzi",h?"ok":"nope")));
+}
+function features(){ const b=R.base,x=R.ext; return [
+  ["Pulzus",bit(b,0,5)],["Alvás",bit(b,0,1)],["Véroxigén",bit(x,3,3)],["Stressz",bit(x,3,4)],
+  ["Ciklus",bit(x,3,0)],["Légzőgyakorlat",bit(x,6,2)],["Ivásemlékeztető",bit(x,5,6)],
+  ["Időjárás",bit(b,6,7)],["Zenevezérlés",bit(b,3,1)],["Telefonkereső",bit(b,6,3)],
+  ["Több számlap",bit(x,9,3)],["Saját fotós számlap",bit(x,11,2)]]; }
+
+/* ---------- nyelvváltás ---------- */
+async function setLang(code){
+  // Mértékegység és nyelv egy csomagban megy: ami ismert, az változatlan marad
+  const p=[1,1,1,0x4b,code,1,0,0,1,1,0,0,1];
+  if(R.units){ for(let i=0;i<Math.min(R.units.length,13);i++) p[i]=R.units[i]; p[4]=code; if(R.units.length<13) p[12]=p[0]; }
+  const w=waitFor(q=>q[0]===3&&q[1]===0x11,3000);
+  await send([3,0x11,...p]); const ack=await w; await sleep(700);
+  return !!ack;
+}
+async function change(code,after){
+  if(busy) return; warn(""); lock(true); face("Nyelvváltás",LANG_NAME[code]||"","busy");
+  try{
+    if(!dev.gatt.connected) throw new Error("nincs kapcsolat");
+    const ack=await setLang(code); (R.tests=R.tests||[]).push(`${LANG_NAME[code]||code}: ${ack?"visszaigazolta":"nem igazolta vissza"}`);
+    lock(false); after(ack);
+  }catch(e){ log("Hiba: "+e.message); reset("Megszakadt a kapcsolat az órával. Csatlakoztasd újra, és folytasd innen."); }
+}
+function tryHu(){ change(HU,()=>{ face("Nézd meg","az óra menüjét"); $("tryBox").hidden=true; $("askBox").hidden=false; $("askBox").querySelector("button").focus(); }); }
+function answer(a){
+  R.menu=a; $("askBox").hidden=true; render(); $("backBox").hidden=false; $("backNote").textContent="";
+  const codes=[...new Set([a==="igen"?HU:null,R.lang,2,9,4].filter(Boolean))].slice(0,4);
+  $("backBtns").replaceChildren(...codes.map(c=>{ const b=document.createElement("button"); b.className="second";
+    const n=LANG_NAME[c]||"Eredeti nyelv"; b.textContent=n[0].toUpperCase()+n.slice(1);
+    b.onclick=()=>change(c,ok=>{ render(); $("backNote").textContent=ok?`Beállítva: ${n}.`:`Elküldve: ${n}. Ellenőrizd az órán.`; }); return b; }));
+}
+
+/* ---------- másolás ---------- */
+function report(){ return ["MillWatch óratesztelő, eredmény",`Óra: ${R.name}`,`Magyar jelzés: ${R.hu?"igen":"nem"}, nyelvletöltés: ${R.dl?"igen":"nem"}, nyelvkönyvtár: ${R.lib?"igen":"nem"}, lista értelmezhető: ${R.sure?"igen":"nem"}`,
+  `Magyar menü a próbán: ${R.menu||"nem próbálta"}`,`Nyelvváltás: ${(R.tests||[]).join("; ")||"-"}`,`Nyelvek: ${(R.list||[]).join(", ")||"-"}`,
+  `Beállított nyelv: ${R.lang??"-"}`,`Tábla 02: ${hex(R.base)}`,`Tábla 07: ${hex(R.ext)}`,`Verzió: ${hex(R.fw)}`,`Eszköz: ${hex(R.dev)}`,`Akku: ${hex(R.bat)}`,
+  `Egység 11: ${hex(R.unitsA)}`,`Egység 22: ${hex(R.unitsB)}`].join("\n"); }
+async function copy(text,note,ok){
+  try{ await navigator.clipboard.writeText(text); }
+  catch(e){ const t=document.createElement("textarea"); t.value=text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
+  note(ok);
+}
+
+$("bConnect").onclick=()=>connect(false); $("bAll").onclick=()=>connect(true);
+$("bPair").onclick=pair; $("bStop").onclick=()=>reset("");
+$("bHu").onclick=tryHu; $("bYes").onclick=()=>answer("igen"); $("bNo").onclick=()=>answer("nem");
+$("bCopy").onclick=()=>copy(report(),t=>$("copyNote").textContent=t,"Kimásolva. Illeszd be a Claude-beszélgetésbe.");
+
+if(!navigator.bluetooth){
+  $("bConnect").hidden=true; $("todo").hidden=true; $("bCopyLink").hidden=false; $("bCopyLink").className="main";
+  face(null,"Chrome kell hozzá");
+  warn("Ez a böngésző nem éri el az órát. Másold ki a címet, és nyisd meg Androidos telefonon, a Chrome alkalmazásban.");
+  $("bCopyLink").onclick=()=>copy(location.href,()=>$("bCopyLink").textContent="Cím kimásolva","");
+}
+</script>
+</body>
+</html>

@@ -12,6 +12,12 @@ Saját, magyar nyelvű társalkalmazás a WOWME Prisma okosórához.
 Egy gombbal kipróbálja a magyar menüt, és vissza is állítja a nyelvet. Firmware-hez nem nyúl.
 Az adatok a telefonon maradnak, az oldal nem küld semmit sehová.
 
+## Android app
+
+Ugyanez a felület appként is fut: beolvassa az órán lévő QR-kódot, és Bluetoothon csatlakozik.
+Minden feltöltés után a GitHub lefordítja, a letölthető fájl a [Releases](../../releases/tag/teszt) oldalon van.
+Az `app/teszt.keystore` nyilvános tesztkulcs, végleges kiadáshoz nem szabad használni.
+
 ## Protokoll
 
 Az óra a VeryFit (IDO) protokollt használja, Bluetooth-szolgáltatás: `0x0AF0`.

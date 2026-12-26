@@ -1,0 +1,25 @@
+name: APK
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "index.html", "fonts/**", "*.gradle", ".github/workflows/apk.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: apk
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.11.1 }
+      - run: gradle :app:assembleRelease --no-daemon --stacktrace
+      - run: cp app/build/outputs/apk/release/app-release.apk MillWatch.apk
+      - name: Kiadás
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view teszt >/dev/null 2>&1 || gh release create teszt --prerelease --title "MillWatch teszt" --notes "Mindig a legfrissebb tesztverzió."
+          gh release upload teszt MillWatch.apk --clobber

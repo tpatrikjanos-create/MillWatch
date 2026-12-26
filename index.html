@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#DDE7FA">
 <title>MillWatch óratesztelő</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:"Bricolage Grotesque";src:url(fonts/latin.woff2) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Bricolage Grotesque";src:url(fonts/latin-ext.woff2) format("woff2");font-weight:200 800;font-display:swap;
+  unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0}
 :root{
   --mist:#DDE7FA; --paper:#F6F9FF; --ink:#18204A; --soft:#4C5684;
   --blue:#2C4BFF; --yes:#0B7F5C; --no:#C22F4E; --line:#B9C7E8;
@@ -58,6 +58,8 @@ ol.todo{margin:26px 0 0;padding-left:24px}.todo li{margin-bottom:10px;padding-le
 .facts div{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line)}
 .facts dt{color:var(--soft)}.facts dd{margin:0;font-weight:600;text-align:right}
 .ok{color:var(--yes)}.nope{color:var(--soft);font-weight:400!important}
+.pick{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left}
+.pick span{color:var(--soft);font-weight:400;font-size:15px}
 .langs{line-height:1.7}
 .block{margin-top:30px}
 .note{color:var(--soft);font-size:15px;margin-top:12px}
@@ -91,6 +93,13 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.5;ba
       <li>Ha van Gadgetbridge a telefonon, azt is állítsd le.</li>
       <li>Tartsd az órát a telefon mellett, és nyomd meg a gombot.</li>
     </ol>
+  </section>
+
+  <section id="sPick" hidden>
+    <h2 id="pickTitle"></h2>
+    <p id="pickText"></p>
+    <div id="pickList"></div>
+    <button class="second" id="bPickStop">Mégsem</button>
   </section>
 
   <section id="sPair" hidden>
@@ -144,6 +153,7 @@ const HU=14, LANG_NAME={2:"angol",4:"német",9:"cseh",14:"magyar",17:"szlovák"}
 const hex=a=>[...(a||[])].map(b=>b.toString(16).padStart(2,"0")).join(" ");
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
+let N=null;
 let dev=null, wr=null, waiters=[], logLines=[], R={}, busy=false, clock=true;
 
 /* ---------- kijelző ---------- */
@@ -155,7 +165,7 @@ function face(big,small,cls=""){
   if(clock) tick(); else $("big").textContent=big;
   $("small").textContent=small;
 }
-function show(id){ for(const s of ["sStart","sPair","sResult"]) $(s).hidden=s!==id; }
+function show(id){ for(const s of ["sStart","sPick","sPair","sResult"]) $(s).hidden=s!==id; }
 function warn(t){ $("alert").hidden=!t; $("alert").textContent=t||""; }
 function log(t){ logLines.push(t); $("log").textContent=logLines.join("\n"); $("dLog").hidden=false; }
 
@@ -202,9 +212,12 @@ async function connect(all){
     else warn("Nem választottál órát. Ha nem volt a listában, állítsd le a VeryFitet és a Gadgetbridge-et, és engedélyezd a Chrome-nak a helyadatokat és a közeli eszközöket.");
     return;
   }
-  lock(true); face("Kapcsolódás","Tartsd közel az órát","busy");
+  await openDev();
+}
+async function openDev(){
+  lock(true); show("sStart"); face("Kapcsolódás","Tartsd közel az órát","busy");
   try{
-    R={name:dev.name||"ismeretlen"}; logLines=[]; waiters=[];
+    R={name:dev.name||"ismeretlen"}; logLines=qrText?["QR: "+maskMac(qrText)]:[]; waiters=[];
     dev.removeEventListener("gattserverdisconnected",lost); dev.addEventListener("gattserverdisconnected",lost);
     let srv; for(let i=0;;i++){ try{ srv=await dev.gatt.connect(); break; }catch(e){ if(i>=2) throw e; await sleep(900);} }
     let s; try{ s=await srv.getPrimaryService(SVC); }
@@ -332,11 +345,12 @@ function answer(a){
 }
 
 /* ---------- másolás ---------- */
-function report(){ return ["MillWatch óratesztelő, eredmény",`Óra: ${R.name}`,`Magyar jelzés: ${R.hu?"igen":"nem"}, nyelvletöltés: ${R.dl?"igen":"nem"}, nyelvkönyvtár: ${R.lib?"igen":"nem"}, lista értelmezhető: ${R.sure?"igen":"nem"}`,
+function report(){ return ["MillWatch óratesztelő, eredmény",`Óra: ${R.name}`,`QR: ${qrText?maskMac(qrText):"-"}`,`Magyar jelzés: ${R.hu?"igen":"nem"}, nyelvletöltés: ${R.dl?"igen":"nem"}, nyelvkönyvtár: ${R.lib?"igen":"nem"}, lista értelmezhető: ${R.sure?"igen":"nem"}`,
   `Magyar menü a próbán: ${R.menu||"nem próbálta"}`,`Nyelvváltás: ${(R.tests||[]).join("; ")||"-"}`,`Nyelvek: ${(R.list||[]).join(", ")||"-"}`,
   `Beállított nyelv: ${R.lang??"-"}`,`Tábla 02: ${hex(R.base)}`,`Tábla 07: ${hex(R.ext)}`,`Verzió: ${hex(R.fw)}`,`Eszköz: ${hex(R.dev)}`,`Akku: ${hex(R.bat)}`,
   `Egység 11: ${hex(R.unitsA)}`,`Egység 22: ${hex(R.unitsB)}`].join("\n"); }
 async function copy(text,note,ok){
+  if(N){ N.copy(text); note(ok); return; }
   try{ await navigator.clipboard.writeText(text); }
   catch(e){ const t=document.createElement("textarea"); t.value=text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
   note(ok);
@@ -347,7 +361,71 @@ $("bPair").onclick=pair; $("bStop").onclick=()=>reset("");
 $("bHu").onclick=tryHu; $("bYes").onclick=()=>answer("igen"); $("bNo").onclick=()=>answer("nem");
 $("bCopy").onclick=()=>copy(report(),t=>$("copyNote").textContent=t,"Kimásolva. Illeszd be a Claude-beszélgetésbe.");
 
-if(!navigator.bluetooth){
+/* ---------- Android app: QR-kód és saját Bluetooth ---------- */
+N=window.MWNative||null;
+let qrText="", pend={}, devFn=null, dataFn=[], seen=new Map(), wantMac=null, pickTimer=0;
+const maskMac=t=>t.replace(/(?:[0-9a-f]{2}[:\-]){5}[0-9a-f]{2}/gi,"[MAC kettősponttal]").replace(/(?<![0-9a-z])[0-9a-f]{12}(?![0-9a-z])/gi,"[MAC egyben]");
+function macsIn(t){
+  const m=[...t.matchAll(/(?<![0-9a-f])(?:[0-9a-f]{2}[:\-]){5}[0-9a-f]{2}(?![0-9a-f])/gi),...t.matchAll(/(?<![0-9a-z])[0-9a-f]{12}(?![0-9a-z])/gi)]
+    .map(x=>x[0].replace(/[:\-]/g,"").toUpperCase().match(/../g));
+  return m.flatMap(a=>[a.join(":"),[...a].reverse().join(":")]);   // néhány óra fordított sorrendben írja
+}
+window.mw={
+  qr(t){ qrText=t; log("QR: "+maskMac(t)); wantMac=macsIn(t); search(); },
+  qrError(m){ lock(false); face(null,"Csatlakozásra vár"); if(m!=="cancel"){ log("QR-hiba: "+m); warn("A kódolvasó most nem indult el. Próbáld újra fél perc múlva, vagy keresd meg az órát QR-kód nélkül."); } },
+  found(mac,name,svc,rssi){
+    const o=seen.get(mac)||{}; seen.set(mac,{mac,name:name||o.name||"",svc:svc||o.svc,rssi});
+    if($("sPick").hidden) return;
+    if(wantMac.includes(mac)) return choose(mac);
+    drawList();
+  },
+  scanError(c){ if(pend.conn){ pend.conn("SCAN"); pend.conn=null; }
+    endPick(); reset(c==="perm"?"Az apphoz engedélyezni kell a közeli eszközök elérését. Ha nem kérdez rá, a telefon beállításaiban, a MillWatch engedélyeinél kapcsold be."
+    :c==="off"?"Kapcsold be a Bluetootht, és próbáld újra.":"Nem indult el a keresés. Kapcsold ki-be a Bluetootht, és próbáld újra."); },
+  connected(err){ if(pend.conn){ pend.conn(err); pend.conn=null; } },
+  data(h){ const b=new Uint8Array(h.match(/../g).map(x=>parseInt(x,16))); dataFn.forEach(f=>f({target:{value:new DataView(b.buffer)}})); },
+  gone(){ if(dev) dev.gatt.connected=false; if(devFn) devFn(); }
+};
+function search(){
+  lock(false); warn(""); seen=new Map(); clearTimeout(pickTimer); show("sPick"); face("Keresés","Tartsd közel az órát","busy");
+  $("pickTitle").textContent=wantMac.length?"Keresem a beolvasott órát":"Válaszd ki az órádat";
+  $("pickText").textContent=wantMac.length?"Ha megvan, magától kapcsolódik.":qrText?"A kódban nincs azonosító, ezért a listából kell kiválasztani.":"Tartsd az órát a telefon mellett, bekapcsolt kijelzővel.";
+  $("pickList").replaceChildren(); N.find();
+  if(wantMac.length) pickTimer=setTimeout(()=>{ if($("sPick").hidden) return; wantMac=[];
+    $("pickTitle").textContent="Válaszd ki az órádat"; $("pickText").textContent="A beolvasott azonosítóval nem találtam meg. Ha látod itt az órát, nyomj rá."; drawList(); },9000);
+}
+let shown="";
+function drawList(){
+  if(wantMac.length) return;
+  const rank=d=>(d.svc?200:0)+(/wow|prisma/i.test(d.name)?100:0)+d.rssi;
+  const l=[...seen.values()].filter(d=>d.name||d.svc).sort((a,b)=>rank(b)-rank(a)).slice(0,12);
+  // csak új eszköznél rajzoljuk újra, hogy ne ugráljon a lista az ujj alatt
+  const key=l.map(d=>d.mac+d.name+d.svc).sort().join(); if(key===shown&&$("pickList").children.length) return; shown=key;
+  $("pickList").replaceChildren(...l.map(d=>{ const b=document.createElement("button"),s=document.createElement("span"); b.className="second pick";
+    b.append(d.name||"Név nélküli óra"); s.textContent=d.svc?"VeryFit óra":d.rssi>-60?"közel":""; b.append(s); b.onclick=()=>choose(d.mac); return b; }));
+}
+function endPick(){ clearTimeout(pickTimer); N.stopFind(); }
+function choose(mac){
+  endPick(); const d=seen.get(mac)||{};
+  dev={id:mac,name:d.name||"WOWME óra",addEventListener(t,f){devFn=f;},removeEventListener(){devFn=null;},
+    gatt:{connected:false,
+      connect(){ return new Promise((ok,no)=>{ dataFn=[];
+        pend.conn=e=>{ if(e&&e!=="NOSVC") return no(new Error(e)); dev.gatt.connected=!e;
+          ok({getPrimaryService:async()=>{ if(e) throw new Error("NOSVC");
+            return {getCharacteristic:async u=>u===WRITE?{properties:{writeWithoutResponse:true},writeValueWithoutResponse:async b=>N.write([...b].map(x=>x.toString(16).padStart(2,"0")).join(""))}
+              :{addEventListener(t,f){ if(!dataFn.includes(f)) dataFn.push(f); },async startNotifications(){}}}; }}); };
+        N.connect(mac); }); },
+      disconnect(){ this.connected=false; N.disconnect(); }}};
+  openDev();
+}
+if(N){
+  document.querySelector("h1").textContent="MillWatch";
+  $("bConnect").textContent="QR-kód beolvasása"; $("bConnect").onclick=()=>{ if(busy) return; warn(""); N.scanQr(); };
+  $("bAll").textContent="Keresés QR-kód nélkül"; $("bAll").hidden=false; $("bAll").onclick=()=>{ if(busy) return; qrText=""; wantMac=[]; search(); };
+  $("bPickStop").onclick=()=>{ endPick(); reset(""); };
+  $("todo").replaceChildren(...["Ébreszd fel az órát, hogy látszódjon rajta a QR-kód.","Nyomd meg a gombot, és tartsd a telefon kameráját a kód fölé.","Ha az óra vagy a telefon párosítást kér, fogadd el."]
+    .map(t=>{ const li=document.createElement("li"); li.textContent=t; return li; }));
+}else if(!navigator.bluetooth){
   $("bConnect").hidden=true; $("todo").hidden=true; $("bCopyLink").hidden=false; $("bCopyLink").className="main";
   face(null,"Chrome kell hozzá");
   warn("Ez a böngésző nem éri el az órát. Másold ki a címet, és nyisd meg Androidos telefonon, a Chrome alkalmazásban.");

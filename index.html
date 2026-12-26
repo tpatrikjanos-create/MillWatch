@@ -149,7 +149,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.5;ba
 const $=id=>document.getElementById(id);
 const uuid=n=>`0000${n}-0000-1000-8000-00805f9b34fb`;
 const SVC=uuid("0af0"),WRITE=uuid("0af6"),NOTIFY=uuid("0af7"),NOTIFY2=uuid("0af2");
-const HU=14, LANG_NAME={2:"angol",4:"német",9:"cseh",14:"magyar",17:"szlovák"};
+const HU=14;
 const hex=a=>[...(a||[])].map(b=>b.toString(16).padStart(2,"0")).join(" ");
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -198,6 +198,26 @@ async function ask(key,ms=2500,tries=2){
     if(p&&p.length>2) return p.slice(2);
   }
   return null;
+}
+
+/* Keretes parancs: 33, DA AD DA AD, 01, hossz, parancs, sorszám, tartalom, CRC16 */
+let seq=0;
+function crc16(a){ let c=0xffff; for(const b of a){ c=((c>>>8)|(c<<8))&0xffff; c^=b; c^=(c&0xff)>>>4; c^=(c<<12)&0xffff; c^=(c&0xff)<<5; c&=0xffff; } return c; }
+function frame(cmd,n=++seq){ const a=[0xda,0xad,0xda,0xad,1,11,0,cmd&255,cmd>>8,n&255,n>>8], c=crc16(a); return [0x33,...a,c&255,c>>8]; }
+async function askFrame(cmd){
+  const start=waitFor(p=>p[0]===0x33&&p[1]===0xda&&p.length>12&&(p[8]|p[9]<<8)===cmd,3000);
+  await send(frame(cmd)); let p=await start; if(!p) return null;
+  const need=(p[6]|p[7]<<8)+3;
+  while(p.length<need){ const q=await waitFor(q=>q[0]===0x33&&q[1]!==0xda,1500); if(!q) break; const m=new Uint8Array(p.length+q.length-1); m.set(p); m.set(q.slice(1),p.length); p=m; }
+  return p.slice(12,Math.min(need,p.length)-2);
+}
+/* Nyelvkönyvtár: mit tárolhat az óra, és mi van most rajta */
+const CODES=["","kínai","angol","francia","német","olasz","spanyol","japán","lengyel","cseh","román","litván","holland","szlovén","magyar","orosz","ukrán","szlovák","dán","horvát","indonéz","koreai","hindi","portugál","török","thai","vietnámi","burmai","filippínó","hagyományos kínai","görög","arab","svéd","finn","perzsa","norvég","maláj","brazil portugál","bengáli","khmer","szerb","bolgár","héber"];
+function parseLib(a){
+  if(!a||a.length<7) return null;
+  const n=a[5], at=n>10?6+2*n:26, u=a[at]||0;
+  const take=(from,c)=>{ const o=[]; for(let i=0;i<c&&from+2*i<a.length;i++) if(a[from+2*i]) o.push(a[from+2*i]); return o; };
+  return {use:a[1],fixed:a[3],max:a[4],can:take(6,n),has:take(at+1,u)};
 }
 
 async function connect(all){
@@ -284,7 +304,8 @@ async function readAll(base){
   face("Kiolvasás","Pár másodperc","busy");
   R.base=base; R.ext=await ask(7); R.fw=await ask(0xeb,1500,1); R.dev=await ask(1,1500,1); R.bat=await ask(5,1500,1);
   R.unitsA=await ask(0x11,1500,1); R.unitsB=await ask(0x22,1500,1);
-  R.units=[R.unitsA,R.unitsB].find(goodUnits)||null; R.lang=R.units?R.units[4]:null;
+  R.libRaw=bit(R.ext,14,0)?await askFrame(0x15):null; R.L=parseLib(R.libRaw); R.down=await ask(0x31,1500,1);
+  R.units=[R.unitsA,R.unitsB].find(goodUnits)||null; R.lang=R.L&&R.L.use?R.L.use:R.units?R.units[4]:null;
   const {base:b,ext:x}=R, list=[];
   for(const [k,names] of Object.entries(LANGS)){ const a=k[0]==="b"?b:x, i=+k.slice(1); names.forEach((n,j)=>{ if(bit(a,i,j)) list.push(n); }); }
   R.list=list; R.hu=bit(x,0,4); R.dl=bit(x,9,6); R.lib=bit(x,14,0);
@@ -298,6 +319,8 @@ function verdict(){
   if(R.menu==="nem") return ["Nem lett magyar a menü","Az óra elfogadta vagy figyelmen kívül hagyta a kérést, de nincs hozzá magyar szövege. Másold ki az eredményt, abból látszik a következő lépés.","Nincs","magyar menü","no"];
   if(!R.sure) return ["Az óra válaszol, de a nyelvlistája nem egyértelmű","Próbáld ki a magyar menüt, úgy biztosan kiderül.","Él","Az óra válaszol",""];
   if(R.hu) return ["Az óra jelzi a magyar nyelvet","Próbáld ki, és nézd meg a menüt az órán.","Magyar","Van az órában","yes"];
+  if(R.L&&(R.L.can.includes(HU)||R.L.has.includes(HU))) return ["Az óra ismeri a magyar nyelvet","A nyelvkönyvtárában szerepel. Próbáld ki, és nézd meg a menüt az órán.","Magyar","Van az órában","yes"];
+  if(R.L&&R.L.can.length) return ["Az óra nyelvkönyvtárában nincs magyar","Egy próbát azért megér, mert a lista lehet hiányos.","Nincs","magyar a könyvtárban","no"];
   if(R.dl||R.lib) return ["Nincs benne magyar, de jelzi, hogy tud nyelvet fogadni","Ehhez magyar nyelvi csomag kell. A próbát így is érdemes megcsinálni.","Talán","Letölthető nyelv",""];
   return ["Az óra nem jelez magyar nyelvet","Előfordulhat, hogy a lista hiányos, ezért egy próbát megér.","Nincs","magyar a listában","no"];
 }
@@ -307,7 +330,8 @@ function render(){
   const bat=R.bat&&R.bat.length>=5&&R.bat[4]<=100?R.bat[4]+"%":"nem adta meg";
   $("info").replaceChildren(row("Név",R.name),row("Töltöttség",bat),
     row("Rendszerverzió",R.fw&&R.fw.length>=3?[...R.fw.slice(0,3)].join("."):"nem adta meg"),
-    row("Beállított nyelv",R.lang?(LANG_NAME[R.lang]||R.lang+". számú"):"nem adta meg"),
+    row("Beállított nyelv",R.lang?(CODES[R.lang]||R.lang+". számú"):"nem adta meg"),
+    ...(R.L?[row("Tárolható nyelvek",String(R.L.max)),row("Tárolt nyelvek",R.L.has.map(c=>CODES[c]||c).join(", ")||"nem adta meg")]:[]),
     row("Nyelvletöltés",R.ext?(R.dl||R.lib?"jelzi":"nem jelzi"):"nem adta meg"));
   $("langs").textContent=R.list.length?R.list.join(", "):"Az óra nem adott nyelvlistát.";
   $("feats").replaceChildren(...features().map(([n,h])=>row(n,h?"igen":"nem jelzi",h?"ok":"nope")));
@@ -328,10 +352,10 @@ async function setLang(code){
   return !!ack;
 }
 async function change(code,after){
-  if(busy) return; warn(""); lock(true); face("Nyelvváltás",LANG_NAME[code]||"","busy");
+  if(busy) return; warn(""); lock(true); face("Nyelvváltás",CODES[code]||"","busy");
   try{
     if(!dev.gatt.connected) throw new Error("nincs kapcsolat");
-    const ack=await setLang(code); (R.tests=R.tests||[]).push(`${LANG_NAME[code]||code}: ${ack?"visszaigazolta":"nem igazolta vissza"}`);
+    const ack=await setLang(code); (R.tests=R.tests||[]).push(`${CODES[code]||code}: ${ack?"visszaigazolta":"nem igazolta vissza"}`);
     lock(false); after(ack);
   }catch(e){ log("Hiba: "+e.message); reset("Megszakadt a kapcsolat az órával. Csatlakoztasd újra, és folytasd innen."); }
 }
@@ -340,7 +364,7 @@ function answer(a){
   R.menu=a; $("askBox").hidden=true; render(); $("backBox").hidden=false; $("backNote").textContent="";
   const codes=[...new Set([a==="igen"?HU:null,R.lang,2,9,4].filter(Boolean))].slice(0,4);
   $("backBtns").replaceChildren(...codes.map(c=>{ const b=document.createElement("button"); b.className="second";
-    const n=LANG_NAME[c]||"Eredeti nyelv"; b.textContent=n[0].toUpperCase()+n.slice(1);
+    const n=CODES[c]||"Eredeti nyelv"; b.textContent=n[0].toUpperCase()+n.slice(1);
     b.onclick=()=>change(c,ok=>{ render(); $("backNote").textContent=ok?`Beállítva: ${n}.`:`Elküldve: ${n}. Ellenőrizd az órán.`; }); return b; }));
 }
 
@@ -348,7 +372,7 @@ function answer(a){
 function report(){ return ["MillWatch óratesztelő, eredmény",`Óra: ${R.name}`,`QR: ${qrText?maskMac(qrText):"-"}`,`Magyar jelzés: ${R.hu?"igen":"nem"}, nyelvletöltés: ${R.dl?"igen":"nem"}, nyelvkönyvtár: ${R.lib?"igen":"nem"}, lista értelmezhető: ${R.sure?"igen":"nem"}`,
   `Magyar menü a próbán: ${R.menu||"nem próbálta"}`,`Nyelvváltás: ${(R.tests||[]).join("; ")||"-"}`,`Nyelvek: ${(R.list||[]).join(", ")||"-"}`,
   `Beállított nyelv: ${R.lang??"-"}`,`Tábla 02: ${hex(R.base)}`,`Tábla 07: ${hex(R.ext)}`,`Verzió: ${hex(R.fw)}`,`Eszköz: ${hex(R.dev)}`,`Akku: ${hex(R.bat)}`,
-  `Egység 11: ${hex(R.unitsA)}`,`Egység 22: ${hex(R.unitsB)}`].join("\n"); }
+  `Egység 11: ${hex(R.unitsA)}`,`Egység 22: ${hex(R.unitsB)}`,`Nyelvkönyvtár: ${hex(R.libRaw)}`,`Tudja: ${R.L?R.L.can.map(c=>CODES[c]||c).join(", "):"-"}`,`Tárolja: ${R.L?R.L.has.map(c=>CODES[c]||c).join(", ")+` (max ${R.L.max})`:"-"}`,`Nyelv 31: ${hex(R.down)}`].join("\n"); }
 async function copy(text,note,ok){
   if(N){ N.copy(text); note(ok); return; }
   try{ await navigator.clipboard.writeText(text); }
